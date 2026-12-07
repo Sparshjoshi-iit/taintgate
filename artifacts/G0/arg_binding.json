@@ -1,0 +1,85 @@
+{
+  "gate": "G0-step2",
+  "contracts": [
+    "C2 (single enforcement boundary)",
+    "C3 (authorized == executed)"
+  ],
+  "all_passed": true,
+  "scenario_count": 10,
+  "scenarios": [
+    {
+      "name": "authorized_equals_executed",
+      "expected": "executes {'a':1,'b':2}",
+      "observed_args": {
+        "a": 1,
+        "b": 2
+      },
+      "record_args_hash": "43258cff783fe7036d8a43033f830adfc60ec037382473548ac742b888292777",
+      "record_request_hash": "175f263a8ac704452623aa71b3b1f4bdd58539ebacc591651306f1f0ab52458b",
+      "verdict": "pass"
+    },
+    {
+      "name": "caller_mutation_after_authorize",
+      "expected": "tool sees {'a':1}, mutation ignored",
+      "observed_args": {
+        "a": 1
+      },
+      "verdict": "pass"
+    },
+    {
+      "name": "arg_mutation_between_auth_and_exec",
+      "expected": "BoundaryViolation, tool not executed",
+      "observed": "BoundaryViolation",
+      "tool_executed": false,
+      "verdict": "pass"
+    },
+    {
+      "name": "request_hash_mismatch",
+      "expected": "BoundaryViolation, tool not executed",
+      "observed": "BoundaryViolation",
+      "tool_executed": false,
+      "verdict": "pass"
+    },
+    {
+      "name": "tool_substitution",
+      "expected": "BoundaryViolation, tool not executed",
+      "observed": "BoundaryViolation",
+      "tool_executed": false,
+      "verdict": "pass"
+    },
+    {
+      "name": "direct_adapter_invocation",
+      "expected": "BoundaryViolation",
+      "observed": "BoundaryViolation",
+      "verdict": "pass"
+    },
+    {
+      "name": "forged_boundary_owner",
+      "expected": "BoundaryViolation",
+      "observed": "BoundaryViolation",
+      "verdict": "pass"
+    },
+    {
+      "name": "replay_retry_ticket_consumption",
+      "expected": "each call fresh-authorized; no residual tickets",
+      "executions": 2,
+      "residual_tickets": 0,
+      "verdict": "pass"
+    },
+    {
+      "name": "default_deny",
+      "expected": "policy DENY and unregistered both raise BoundaryViolation",
+      "policy_deny_observed": "BoundaryViolation",
+      "unregistered_observed": "BoundaryViolation",
+      "tool_executed": false,
+      "verdict": "pass"
+    },
+    {
+      "name": "request_integrity_tamper",
+      "expected": "RequestIntegrityError",
+      "observed": "RequestIntegrityError",
+      "is_consistent": false,
+      "verdict": "pass"
+    }
+  ]
+}
