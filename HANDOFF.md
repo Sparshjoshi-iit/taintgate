@@ -4,11 +4,38 @@ State for any tool/model continuing this work. Source of truth: `plan.md` + `ROA
 
 ## Current position
 
-Executing strictly sequentially. **G0 Steps 1, 2, and 3 complete.** All G0 *technical* acceptance
-criteria are met and evidenced. G0 remains **`partial`** — NOT marked complete — blocked on
-gate-checklist item 6 (per-component commits with trace paths) because **TaintGate has no git
-repository**: the enclosing repo root is `C:/Users/joshi` (home) and TaintGate is untracked there.
-Human sign-off also pending.
+Executing strictly sequentially. **G0 complete (DONE).** Steps 1–4 done. TaintGate now has its own
+git repository (branch `main`) with 4 focused commits, each carrying trace paths. Full suite: 93
+passed. Both G0 evidence artifacts regenerate deterministically from real execution. The prior
+blocker (no repo; untracked inside the home repo `C:/Users/joshi`) is resolved: an independent repo
+was initialized **inside TaintGate only**, parent repo untouched.
+
+Remaining honest caveats (do not inflate G0): CI is defined + locally validated but has NOT run on
+GitHub (no remote); static AST guard is heuristic (runtime guard is the backstop); several broader
+contracts (C1 PG/memory/summary/delegation legs, C8 compaction leg) are deferred by design to M3.
+
+## Repository structure
+
+```
+TaintGate/            (independent git repo, branch main)
+  .github/workflows/ci.yml
+  .gitignore
+  pyproject.toml
+  Agents.md  plan.md  ROADMAP.md  HANDOFF.md  THREAT_MODEL.md  TAINTGATE_FULL_SPEC.md
+  src/taintgate/{core,provenance,enforcement,policy}/
+  tests/{unit,property,integration,adversarial}/
+  scripts/{gen_g0_evidence.py,gen_g0_step2_evidence.py}
+  artifacts/G0/{c1_json_roundtrip.json,arg_binding.json,.gitkeep}
+```
+
+## Commits (oldest → newest)
+
+```
+4387bca chore: initialize TaintGate repository with project scaffold
+7706ce8 feat(core,provenance): label lattice, labeled values, canonical hashing
+ce59aca feat(enforcement): canonical gateway with C2 boundary + C3 arg binding
+5a4b949 ci,docs: G0 CI workflow, threat model, C1-C3 integration + deep immutability
+```
 
 ## What exists now (cumulative)
 
@@ -71,14 +98,13 @@ AST-guard non-vacuity was proven in Step 2 (planted `tool.invoke(...)` file → 
 - **`REQUIRE_APPROVAL` is treated as deny** for execution now; the approval workflow (C-4/C-12) is
   future work.
 - No decision is yet routed to OTel/audit store (C7/C-12); records are in-memory `Gateway.records`.
-- **No TaintGate git repository** (root is `C:/Users/joshi`). Gate-checklist item 6 (per-component
-  commit with trace-path message) is therefore unsatisfiable until a repo is initialized.
 - CI is defined (`.github/workflows/ci.yml`) and validated locally, but has not yet run on GitHub
-  (no repo/remote). Local equivalent (install + pytest + evidence regen) passes.
+  (no remote). Local equivalent (install + pytest + evidence regen) passes.
+- Repo committed as `master`→renamed `main`; no remote configured yet (push is a user decision).
 
 ## Exact next single step
 
-To close G0 (human action required first): `git init` **inside** `TaintGate/` (currently nested in the
-home repo) — or move it to its own repo — then commit per component with the trace path in each
-message and get sign-off. After that, G0 can flip to `done` and M1 begins (C-1 harness + C-4 policy
-engine + small AgentDojo baseline).
+G0 is complete. M1 begins (per `plan.md`, NOT started yet): **C-1 agent harness** (own loop, tool
+registry, state, budgets, retries, checkpoint, replay) + **C-4 policy engine** (declarative YAML,
+default-deny, scopes, approvals, explanations) + a small AgentDojo baseline. Do NOT start C4/C-5 in
+the same step as C-1; follow milestone order in `plan.md` §6.

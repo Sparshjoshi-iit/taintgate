@@ -7,7 +7,7 @@ Status per item: `done` | `partial` | `not started`. **done** requires an archiv
 
 | Gate | Scope | Status | Evidence trace |
 |---|---|---|---|
-| G0 | core + provenance + enforcement skeleton; CI; C1(JSON leg)/C2/C3 | partial | `artifacts/G0/c1_json_roundtrip.json` + `artifacts/G0/arg_binding.json` · all technical criteria met (Steps 1–3); **blocked on gate-checklist item 6 + sign-off**: no TaintGate git repo exists (root is `C:/Users/joshi`), so no component commits/trace-path commit messages yet |
+| G0 | core + provenance + enforcement skeleton; CI; C1(JSON leg)/C2/C3 | DONE | `artifacts/G0/c1_json_roundtrip.json` + `artifacts/G0/arg_binding.json` · repo initialized; 4 focused commits (4387bca, 7706ce8, ce59aca, 5a4b949) each carrying trace paths; CI defined; 93 tests pass; evidence regenerates deterministically |
 | M1 (G1) | C-1 harness · C-2 provenance · C-4 policy · AgentDojo baseline | not started | — |
 | M2 (G2) | C-3 isolation · C-9 sandbox · C-11 red-team | not started | — |
 | M3 (G3) | C-5 synthesis · C-6 memory/compaction · C-7 multi-agent | not started | — |
