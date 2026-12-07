@@ -1,0 +1,48 @@
+{
+  "gate": "G0",
+  "contract": "C1 (JSON round-trip leg only)",
+  "all_passed": true,
+  "cases": [
+    {
+      "trust_in": "TRUSTED",
+      "trust_out": "TRUSTED",
+      "label_preserved": true,
+      "value_preserved": true,
+      "hash_preserved": true,
+      "canonical_hash": "043e2b6b15fbbc4a84230122fd4d96e1cedae1d3a179b8a52c14f81bab2197bd"
+    },
+    {
+      "trust_in": "USER",
+      "trust_out": "USER",
+      "label_preserved": true,
+      "value_preserved": true,
+      "hash_preserved": true,
+      "canonical_hash": "79c879b17f4f5b7e4d7f9b29c36d17e99463a24dbf3afdbebb24acd739b5b25e"
+    },
+    {
+      "trust_in": "UNTRUSTED",
+      "trust_out": "UNTRUSTED",
+      "label_preserved": true,
+      "value_preserved": true,
+      "hash_preserved": true,
+      "canonical_hash": "bf4c427463be1e4457fd5bfe3b28db1fa44e093e0a7674f65af4183799e0b15f"
+    },
+    {
+      "trust_in": "TAINTED",
+      "trust_out": "TAINTED",
+      "label_preserved": true,
+      "value_preserved": true,
+      "hash_preserved": true,
+      "canonical_hash": "4ac275ac38112fade632723936013b3d3b7cfb20a0d17de63334436fb957b113"
+    },
+    {
+      "trust_in": "UNTRUSTED",
+      "trust_out": "UNTRUSTED",
+      "label_preserved": true,
+      "value_preserved": true,
+      "hash_preserved": true,
+      "canonical_hash": "70a263ccd4d41c3be65734c8a58012a5a98362a64304d98bd7144efc0db9ee42"
+    }
+  ],
+  "label_swap_changes_hash": true
+}
