@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Test / tooling caches
+.pytest_cache/
+.hypothesis/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Local tooling state (agent taste cache; not project content)
+.commandcode/
+
+# --- Evidence artifacts are REQUIRED to be tracked (see plan.md §Milestones) ---
+# Only throwaway evidence outputs are ignored; archived traces stay committed.
+artifacts/**/*.tmp
+artifacts/**/_scratch/
+!artifacts/G0/*.json
