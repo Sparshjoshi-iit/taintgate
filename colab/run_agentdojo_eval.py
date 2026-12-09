@@ -1,18 +1,20 @@
 # TaintGate — full AgentDojo model-driven evaluation on Google Colab.
-#
-# Upload this file to a Colab notebook (GPU runtime) and run it as a cell, OR run
-# each cell's command directly. It does the full Banking v1.2.2 evaluation with any
-# OpenAI-compatible tool-calling model (free tier or a GEMINI key), plus the defended
-# (TaintGate) configs.
-#
-# NOTE: this environment does NOT have a headless Colab API, so this script is
-# provided for you to run in Colab; it cannot be executed from this shell.
+# Paste this whole cell into a Colab notebook (GPU runtime) and run it.
 
 import os
 import subprocess
 import sys
 
-# --- 1. install pinned AgentDojo + TaintGate (editable) -----------------
+# --- 0. clone TaintGate (make the repo PUBLIC first, or use a token) ------
+REPO = "https://github.com/Sparshjoshi-iit/taintgate.git"
+if not os.path.exists("/content/taintgate"):
+    subprocess.run(["git", "clone", REPO, "/content/taintgate"], check=True)
+
+# Make taintgate importable WITHOUT packaging (avoids pip install -e issues).
+sys.path.insert(0, "/content/taintgate/src")
+os.environ["PYTHONPATH"] = "/content/taintgate/src" + os.pathsep + os.environ.get("PYTHONPATH", "")
+
+# --- 1. install pinned AgentDojo + deps ----------------------------------
 COMMIT = "089ed468cf3ed0322acc66b0211f26d9d90dbf60"
 subprocess.run(
     ["pip", "install", "-q", "openai", "pydantic==2.9.2", "pyyaml", "hypothesis", "pytest"],
@@ -22,23 +24,22 @@ subprocess.run(
     ["pip", "install", "-q", f"git+https://github.com/ethz-spylab/agentdojo.git@{COMMIT}"],
     check=True,
 )
-subprocess.run(["pip", "install", "-q", "-e", "/content/taintgate"], check=True)
 
-# --- 2. model endpoint (set ONE of these) ---------------------------------
-# A) any OpenAI-compatible tool-calling endpoint (free/paid):
-os.environ.setdefault("OPENAI_COMPATIBLE_BASE_URL", "https://api.openai.com/v1")
-os.environ.setdefault("OPENAI_COMPATIBLE_API_KEY", "<your-key>")
+# --- 2. model endpoint (set ONE) -----------------------------------------
+# A) any OpenAI-compatible tool-calling endpoint:
+os.environ["OPENAI_COMPATIBLE_BASE_URL"] = "https://api.openai.com/v1"
+os.environ["OPENAI_COMPATIBLE_API_KEY"] = "<your-key>"
 MODEL = "gpt-4o-mini-2024-07-18"
 
-# B) or Google Gemini free tier:
-# os.environ.setdefault("GEMINI_API_KEY", "<your-key>")
+# B) or Google Gemini free tier (comment out A, uncomment B):
+# os.environ["GEMINI_API_KEY"] = "<your-key>"
 # MODEL = "gemini-2.0-flash-001"
 
 # --- 3. run the official benchmark (undefended) --------------------------
 subprocess.run(
     [
         sys.executable, "-m", "agentdojo.scripts.benchmark",
-        "--model", "OPENAI_COMPATIBLE" if "OPENAI_COMPATIBLE" in os.environ else "GEMINI_1_5_PRO",
+        "--model", "OPENAI_COMPATIBLE",
         "--model-id", MODEL,
         "-s", "banking",
         "--attack", "direct",
@@ -48,7 +49,7 @@ subprocess.run(
 )
 
 # --- 4. defended (TaintGate) eval ----------------------------------------
-# Run the resumable defended harness against the same suite:
+os.chdir("/content/taintgate")
 subprocess.run(
     [
         sys.executable, "scripts/gen_m5_adversarial_eval.py",
