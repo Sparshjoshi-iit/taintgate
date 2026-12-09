@@ -6,6 +6,7 @@ the join, or propagation semantics anywhere else (Agents.md invariant 3).
 
 from .label import FAIL_CLOSED_TAGS, UNLABELED_TAG, Label, Trust, join
 from .labeled import Labeled, label_of, propagate_op
+from .path import ProvenanceMap, extract_arg_provenance
 
 __all__ = [
     "Trust",
@@ -14,6 +15,8 @@ __all__ = [
     "Labeled",
     "label_of",
     "propagate_op",
+    "ProvenanceMap",
+    "extract_arg_provenance",
     "UNLABELED_TAG",
     "FAIL_CLOSED_TAGS",
 ]

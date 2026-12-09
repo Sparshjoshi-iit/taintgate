@@ -83,13 +83,14 @@ class Labeled(Generic[T]):
 def label_of(value: object) -> Label:
     """Best-effort conservative label for a raw value.
 
-    * ``Labeled`` -> its own label.
+    * ``Labeled`` -> its own label joined with the label of its inner value
+      (a labelled container is no more trusted than its most-restrictive content).
     * containers -> join of the labels of their contents (keys and values).
     * primitives (str/bytes/int/float/bool/None) -> ``TRUSTED`` (in-program literal).
     * anything else -> ``UNTRUSTED`` (unknown provenance is not trusted).
     """
     if isinstance(value, Labeled):
-        return value.label
+        return value.label.join(label_of(value.value))
     if isinstance(value, (list, tuple, set, frozenset)):
         result = Label.trusted()
         for item in value:

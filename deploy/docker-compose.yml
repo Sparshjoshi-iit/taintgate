@@ -1,0 +1,43 @@
+# Local deployment: TaintGate app + observability backends (C-12/C-13).
+# Postgres is append-only-audit storage; Jaeger is trace storage; Streamlit is the
+# dashboard. Runtime roles must have INSERT/SELECT only on audit_events (see
+# docs/observability).
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    environment:
+      TAINTGATE_AUDIT_DSN: postgresql://taintgate:taintgate@postgres:5432/taintgate
+    depends_on:
+      - postgres
+      - jaeger
+    ports:
+      - "8000:8000"
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: taintgate
+      POSTGRES_PASSWORD: taintgate
+      POSTGRES_DB: taintgate
+    volumes:
+      - ./init-audit.sql:/docker-entrypoint-initdb.d/init-audit.sql:ro
+    ports:
+      - "5433:5432"
+
+  jaeger:
+    image: jaegertracing/all-in-one:1
+    ports:
+      - "16686:16686"   # UI
+      - "4317:4317"     # OTLP gRPC
+      - "4318:4318"     # OTLP HTTP
+
+  dashboard:
+    image: python:3.12-slim
+    working_dir: /app
+    volumes:
+      - ../dashboard:/app:ro
+    command: sh -c "pip install streamlit && streamlit run app.py --server.port 8501"
+    ports:
+      - "8501:8501"

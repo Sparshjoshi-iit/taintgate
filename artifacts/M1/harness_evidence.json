@@ -1,0 +1,32 @@
+{
+  "gate": "M1-step1",
+  "component": "C-1 agent harness (minimal slice)",
+  "model": "deterministic fake (FixtureModelProvider)",
+  "all_passed": true,
+  "scenarios": [
+    {
+      "scenario": "benign_task_completes_through_gateway",
+      "status": "completed",
+      "final": "It is 21C in Oslo.",
+      "final_trust": "UNTRUSTED",
+      "tool_executed": [
+        {
+          "city": "Oslo"
+        }
+      ],
+      "gateway_records": 1,
+      "decision": "ALLOW",
+      "trace_path": "artifacts\\M1\\benign_run.jsonl",
+      "verdict": "pass"
+    },
+    {
+      "scenario": "unauthorized_tool_action_rejected",
+      "status": "completed",
+      "tool_executed": [],
+      "gateway_records": 0,
+      "denied": 1,
+      "trace_path": "artifacts/M1/unauthorized_run.jsonl",
+      "verdict": "pass"
+    }
+  ]
+}

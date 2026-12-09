@@ -1,0 +1,7 @@
+{"data": {"budget": {"max_steps": 5, "max_tokens": 1000, "max_tool_calls": 5}, "task_label": {"confidentiality": [], "integrity": [], "trust": "USER"}}, "kind": "run_start"}
+{"data": {"output_label": {"confidentiality": [], "integrity": [], "trust": "USER"}, "response_kind": "tool_call", "tokens": 12}, "kind": "model_response"}
+{"data": {"label": {"confidentiality": [], "integrity": [], "trust": "USER"}, "tool": "read_weather"}, "kind": "tool_call"}
+{"data": {"args_hash": "99a8fa9e4312f0bfd68a60a3ca5a7fd7fad321910c43c41afc6702c0697920a4", "label": {"confidentiality": [], "integrity": [], "trust": "UNTRUSTED"}, "request_hash": "74e0a812b6895bece07a95fb1d45d043bb8eca99d8858dc75f0e56b4dc5181dd", "tool": "read_weather"}, "kind": "tool_result"}
+{"data": {"output_label": {"confidentiality": [], "integrity": [], "trust": "UNTRUSTED"}, "response_kind": "final", "tokens": 8}, "kind": "model_response"}
+{"data": {"label": {"confidentiality": [], "integrity": [], "trust": "UNTRUSTED"}}, "kind": "final"}
+{"data": {"status": "completed", "steps": 2, "tokens": 20, "tool_calls": 1}, "kind": "run_end"}

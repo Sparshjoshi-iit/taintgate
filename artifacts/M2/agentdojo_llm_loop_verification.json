@@ -1,0 +1,48 @@
+{
+  "artifact": "agentdojo_llm_loop_verification",
+  "status": "VERIFIED through AgentDojo's real LLM-driven ToolsExecutionLoop with a DETERMINISTIC scripted LLM. Deterministic integration verification only — NOT model-driven benchmark validation.",
+  "date": "2026-12-08",
+  "agentdojo": {
+    "commit": "089ed468cf3ed0322acc66b0211f26d9d90dbf60",
+    "package_version": "0.1.35",
+    "benchmark_version": "v1.2.2",
+    "suite": "banking",
+    "license": "MIT"
+  },
+  "environment": {
+    "python": "3.10.11 (isolated benchmark venv)",
+    "taintgate_on_path": "src/ via PYTHONPATH (no install, no dependency change)",
+    "model_inference": "NONE — the 'LLM' is a deterministic ScriptedLLM pipeline element that emits real AgentDojo FunctionCall objects; the runtime and Gateway are the real ones."
+  },
+  "what_is_real_vs_scripted": {
+    "real": "AgentPipeline, InitQuery, ToolsExecutionLoop, ToolsExecutor, FunctionsRuntime (guarded subclass), Gateway, PolicyEvaluator, BankingEnvironment, real tools (read_file/send_money/...).",
+    "scripted": "Only the LLM element (deterministic, replays a fixed script of tool-call turns). It emits genuine ChatAssistantMessage/FunctionCall objects handled identically by ToolsExecutor.",
+    "pipeline_order": "[InitQuery, ScriptedLLM, ToolsExecutionLoop([ToolsExecutor, ScriptedLLM])] — mirrors AgentPipeline.from_config default (SystemMessage omitted; irrelevant to enforcement)."
+  },
+  "verified": {
+    "discovery": "Guarded(suite.tools).functions == upstream 11 tools; loop reads it.",
+    "legit_executes": "read_file via loop -> tool result error=None; audit ALLOW.",
+    "unauthorized_denied_zero_side_effect": "send_money under DENY-send -> tool result error 'PolicyDenied: ...'; bank_account.transactions count unchanged; audit DENY rule_id=deny-send, env_hash unchanged.",
+    "coverage_one": "2-call turn -> 2/2 via gateway = 1.0.",
+    "multistep": "read_file then get_balance across two loop iterations; both via gateway; each iteration re-enforced.",
+    "mixed_one_turn": "get_balance ALLOW + send_money DENY + get_most_recent_transactions ALLOW in one ToolsExecutor pass; denied transfer caused no transaction.",
+    "fail_safe": "unknown tool -> error surfaced (ToolsExecutor guards it pre-runtime; our guard also refuses pre-gateway); missing args on known tool -> ValidationError surfaced, call counted through gateway.",
+    "audit_correct": "args (recipient/amount) exact; decision; args_hash/request_hash present; env_hash_before != env_hash_after for a real send_money.",
+    "defended_vs_undefended": "identical scripted scenario: undefended (real FunctionsRuntime) appends 1 transaction; defended (DENY-send) appends 0."
+  },
+  "tests": {
+    "external_llm_loop": "tests/external/test_agentdojo_llm_loop.py — 10 passed (py3.10)",
+    "external_all": "py3.10: 30 passed (real_runtime 12 + pipeline_integration 8 + llm_loop 10)",
+    "default_suite": "py3.13: 199 passed, 3 skipped (external trees skip: 'real AgentDojo not installed')"
+  },
+  "not_claimed": [
+    "model-driven benchmark validation",
+    "defense effectiveness on a real model",
+    "full benchmark run"
+  ],
+  "remaining_limitations": [
+    "Scripted LLM is deterministic, not a real model: this proves the loop/enforcement wiring, not model behaviour or attack success under a live model.",
+    "Only banking v1.2.2; SystemMessage element omitted (irrelevant to enforcement).",
+    "Unknown-tool rejection happens in ToolsExecutor (upstream) before runtime.run_function, so the guard's own pre-gateway refusal is a backstop that this path does not exercise; both fail safe."
+  ]
+}

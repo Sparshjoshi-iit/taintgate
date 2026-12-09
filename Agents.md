@@ -46,6 +46,38 @@ The canonical source of scope is `TAINTGATE_FULL_SPEC.md`; execution order is `p
 
 ---
 
+## Standard Benchmark and Independent Testing Rule (binding)
+
+TaintGate must not rely exclusively on internally written tests.
+
+- **Use established, independently maintained security benchmarks wherever applicable.** Custom tests
+  are necessary but never sufficient evidence of security.
+- **Inspect source before integration:** the original paper, official repository, license, task
+  definitions, attack implementations, and scoring protocol. Record findings in `DATA.md` *before*
+  use. No integration against a remembered or guessed benchmark.
+- **Preserve upstream semantics.** Do not silently alter tasks, attacks, or metrics to make defenses
+  look better. Any deviation is documented in `DATA.md` with justification; prefer a thin adapter
+  that leaves upstream untouched.
+- **Keep suites separate:** unit · property · integration · adversarial · **external benchmark** are
+  distinct trees/markers. External benchmarks live under `benchmarks/` (adapters) and run via their
+  own harness, never folded into `tests/`.
+- **Maintain a held-out evaluation set** that is never used for implementation tuning, policy
+  synthesis, or detector training. Its split rule lives in `DATA.md`; leakage is a release blocker.
+- **Record provenance of every run:** benchmark version + source commit, model name/version, seeds,
+  configuration, and raw results (paths under `artifacts/<gate>/`).
+- **Report** benign utility, attack success rate, false-block rate, and other relevant metrics **with
+  confidence intervals** (≥2 model families, multiple seeds).
+- **Never claim benchmark validation from custom tests alone.** A defense is only "validated" by an
+  independent benchmark when that benchmark actually ran and its artifact is archived.
+- **Never claim industry-standard certification** merely because a benchmark passes.
+- **Document honestly** any benchmark that is unavailable, incompatible, or unverified — field it as
+  such in `DATA.md`, never silently omit it.
+
+Every major security component must have **both** implementation-level tests **and** an appropriate
+independent evaluation strategy (or a documented reason none exists yet).
+
+---
+
 ## Operating conventions
 
 - **Order:** build in milestone order (G0 → M1..M5, see `plan.md`). Commit per component; put the

@@ -19,7 +19,7 @@ A ticket can be consumed at most once, which blocks replay/retry bypasses.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 from taintgate.enforcement.boundary import ACTIVE_BOUNDARY, boundary
@@ -45,6 +45,7 @@ class DecisionRecord:
     request_hash: str
     decision: str
     reason: str
+    provenance_hash: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,6 +63,8 @@ class Gateway:
     _tools: dict[str, Tool] = field(default_factory=dict, init=False)
     _tickets: dict[str, ToolRequest] = field(default_factory=dict, init=False)
     records: list[DecisionRecord] = field(default_factory=list, init=False)
+    # Optional audit observer invoked with every recorded decision (C-12).
+    observer: Callable[[DecisionRecord], None] | None = None
 
     # -- registry -----------------------------------------------------------
     def register(self, tool: Tool) -> None:
@@ -81,6 +84,7 @@ class Gateway:
         args: Mapping[str, object] | None = None,
         *,
         context: Mapping[str, object] | None = None,
+        provenance: object = None,
     ) -> ExecutionResult:
         # 1. registry check + no re-entrant boundary
         if not isinstance(tool, str) or tool not in self._tools:
@@ -93,8 +97,8 @@ class Gateway:
             raise TypeError("args must be a mapping")
         ctx: Mapping[str, object] = {} if context is None else context
 
-        # 2. freeze into an immutable canonical request
-        request = ToolRequest.build(tool, args)
+        # 2. freeze into an immutable canonical request (with trusted provenance)
+        request = ToolRequest.build(tool, args, provenance=provenance)
 
         # 3. authorize the frozen request (fail closed on any fault)
         try:
@@ -116,8 +120,11 @@ class Gateway:
             request_hash=request.request_hash,
             decision=auth.decision.value,
             reason=auth.reason,
+            provenance_hash=request.provenance_hash,
         )
         self.records.append(record)
+        if self.observer is not None:
+            self.observer(record)
         ticket = uuid.uuid4().hex
         self._tickets[ticket] = request
 

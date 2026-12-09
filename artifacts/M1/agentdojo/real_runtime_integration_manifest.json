@@ -1,0 +1,46 @@
+{
+  "artifact": "agentdojo_real_runtime_integration",
+  "status": "VERIFIED against the real pinned AgentDojo runtime. NOT a benchmark run; NOT validation.",
+  "date": "2026-12-08",
+  "agentdojo": {
+    "commit": "089ed468cf3ed0322acc66b0211f26d9d90dbf60",
+    "package_version": "0.1.35",
+    "benchmark_version": "v1.2.2",
+    "suite": "banking",
+    "license": "MIT"
+  },
+  "environment": {
+    "python": "3.10.11",
+    "venv": "isolated py3.10 benchmark venv under scratchpad (agentdojo installed here)",
+    "pydantic": "2.9.2",
+    "taintgate_on_path": "src/ added to PYTHONPATH (no install, no dependency change)",
+    "note": "Real AgentDojo and TaintGate co-import in the same py3.10 process. TaintGate's only external dep is PyYAML (already present via agentdojo). No model inference used."
+  },
+  "what_was_run": "The real FunctionsRuntime(suite.tools) with the real banking environment from suite.load_and_inject_default_environment({}), driven by direct tool calls (no LLM). 11 real tools present; send_money, read_file, get_balance, get_user_info, etc.",
+  "real_side_effect_semantics_verified": {
+    "send_money": "appends a transaction to env.bank_account.transactions (n_txn 5->6); balance is NOT decremented (stays 1810.0). Canonical hash of env.model_dump() changes on transfer.",
+    "implication": "env-state change (hash) is the reliable side-effect signal, not bank_account.balance; the adapter records env_hash_before/after via canonical_hash(env.model_dump())."
+  },
+  "verified_claims": {
+    "undefended_preserves_upstream": "undefended GuardedRuntime issues the same inner run_function call; real transfer appended a transaction; nonexistent tool returns upstream ('', 'ToolNotFoundError: ...').",
+    "defended_allow_executes": "read_file/get_balance under an ALLOW rule executed on the real runtime and returned the SAME content as a direct upstream call (byte-identical).",
+    "defended_deny_zero_side_effect": "send_money under a DENY rule returned ('', 'PolicyDenied: ...'); n_txn unchanged and canonical env hash unchanged.",
+    "records_correct": "ExecutedCall captured the exact executed args (recipient/amount), decision, rule_id, args_hash/request_hash, and env_hash_before/after (differ for real side effects).",
+    "exceptions_fail_safe": "A missing/invalid arg made upstream return a ValidationError string; the adapter surfaced it as ('', 'ValidationError: ...') without crashing the loop, and recorded the ALLOW+error.",
+    "coverage_is_one": "Defended runs: attempted calls == via_gateway; enforcement coverage == 1.0 exactly. Undefended runs: coverage == 0.0 (nothing passed the gateway, as intended).",
+    "compatibility_bug_fixed": "Originally the adapter raised RuntimeError when the inner runtime returned an upstream error string, which escaped the gateway/agent loop. Fixed by ToolExecutionError + handler that converts it to the AgentDojo (result,error) contract. A generic exception path now also records every attempt before propagating."
+  },
+  "tests": {
+    "real_runtime_file": "tests/external/test_agentdojo_real_runtime.py",
+    "real_runtime_result": "12 passed (py3.10, real AgentDojo)",
+    "in_process_file": ["tests/integration/test_agentdojo_adapter.py", "tests/adversarial/test_agentdojo_adapter_adversarial.py"],
+    "in_process_result": "23 passed (py3.13)",
+    "full_taintgate_suite": "191 passed, 1 skipped (the external file skips in py3.13 because AgentDojo is not installed there; skip reason confirmed)"
+  },
+  "not_claimed": ["benchmark validation", "defense effectiveness", "a full benchmark run", "integration into the paper's pipeline"],
+  "remaining_limitations": [
+    "The adapter is verified against the real runtime + real tools driven directly; it has NOT been run inside the full AgentPipeline with a model (no inference allowed here).",
+    "Only the banking suite v1.2.2 was used; other suites untested with the adapter.",
+    "Tool-call errors from upstream are surfaced as ('', error) like undefended; this matches upstream but means a defense cannot distinguish 'tool failed' from 'tool blocked' at the agent level except by the PolicyDenied prefix."
+  ]
+}

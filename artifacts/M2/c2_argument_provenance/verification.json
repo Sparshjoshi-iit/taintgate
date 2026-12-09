@@ -1,0 +1,22 @@
+{
+  "all_passed": true,
+  "artifact": "c2_argument_provenance_verification",
+  "checks": {
+    "ancestor_inherits_to_leaf": true,
+    "container_is_conservative_join": true,
+    "denied_zero_side_effect": true,
+    "enforcement_coverage_1_0": true,
+    "forged_label_dict_is_not_provenance": true,
+    "forged_trusted_denied": true,
+    "genuine_trusted_allowed": true,
+    "provenance_map_round_trip": true
+  },
+  "design_notes": {
+    "fail_closed": "a forged serialized label dict is not provenance and fails closed",
+    "merge": "coinciding paths are joined (trust can only lower, never raise)",
+    "nested_paths": "label_at(path) joins labels attached at/above/below the path",
+    "trusted_channel": "ToolRequest.provenance (ProvenanceMap) populated only from genuine Label/Labeled objects or an explicit trusted out-of-band map"
+  },
+  "deterministic": true,
+  "no_inference": true
+}

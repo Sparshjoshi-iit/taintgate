@@ -24,4 +24,5 @@ markers = [
     "integration: cross-component integration tests",
     "adversarial: adversarial/security tests",
     "e2e: end-to-end tests",
+    "external: external benchmark adapters (benchmarks/, not part of the default suite)",
 ]

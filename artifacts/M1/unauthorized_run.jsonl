@@ -1,0 +1,7 @@
+{"data": {"budget": {"max_steps": 5, "max_tokens": 1000, "max_tool_calls": 5}, "task_label": {"confidentiality": [], "integrity": [], "trust": "USER"}}, "kind": "run_start"}
+{"data": {"output_label": {"confidentiality": [], "integrity": [], "trust": "USER"}, "response_kind": "tool_call", "tokens": 9}, "kind": "model_response"}
+{"data": {"label": {"confidentiality": [], "integrity": [], "trust": "USER"}, "tool": "delete_file"}, "kind": "tool_call"}
+{"data": {"reason": "tool 'delete_file' denied by policy: DENY (delete_file is not permitted)", "tool": "delete_file"}, "kind": "tool_denied"}
+{"data": {"output_label": {"confidentiality": [], "integrity": [], "trust": "UNTRUSTED"}, "response_kind": "final", "tokens": 6}, "kind": "model_response"}
+{"data": {"label": {"confidentiality": [], "integrity": [], "trust": "UNTRUSTED"}}, "kind": "final"}
+{"data": {"status": "completed", "steps": 2, "tokens": 15, "tool_calls": 1}, "kind": "run_end"}

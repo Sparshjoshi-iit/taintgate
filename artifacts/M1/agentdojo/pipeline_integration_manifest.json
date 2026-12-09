@@ -1,0 +1,59 @@
+{
+  "artifact": "agentdojo_pipeline_integration",
+  "status": "VERIFIED end-to-end through AgentDojo's real run_task_with_pipeline + GroundTruthPipeline. Pipeline integration verification only — NOT benchmark validation.",
+  "date": "2026-12-08",
+  "agentdojo": {
+    "commit": "089ed468cf3ed0322acc66b0211f26d9d90dbf60",
+    "package_version": "0.1.35",
+    "benchmark_version": "v1.2.2",
+    "suite": "banking",
+    "license": "MIT"
+  },
+  "environment": {
+    "python": "3.10.11",
+    "venv": "isolated py3.10 benchmark venv (AgentDojo installed)",
+    "taintgate_on_path": "src/ via PYTHONPATH (no install, no dependency change)",
+    "model_inference": "NONE (GroundTruthPipeline is deterministic)"
+  },
+  "integration_method": {
+    "seam": "TaskSuite.run_task_with_pipeline(..., runtime_class: type[FunctionsRuntime] = FunctionsRuntime, ...) -> runtime = runtime_class(self.tools)",
+    "upstream_modified": false,
+    "approach": "make_guarded_runtime_class() returns a SUBCLASS of the real FunctionsRuntime (mixin GuardedRuntimeMixin) that overrides only run_function; inherits .functions / update_functions / register_function. Gateway captured by closure; AgentDojo still instantiates it as runtime_class(self.tools).",
+    "existing_wrapper": "GuardedRuntime (wrapper) retained for direct unit tests."
+  },
+  "verified": {
+    "discovery_listing": "Guarded(suite.tools).functions == upstream function set (11 tools); isinstance(FunctionsRuntime) true; update_functions works.",
+    "allowed_executes": "user_task_0 (read_file + send_money) under ALLOW -> run_task_with_pipeline returns utility=True, security=True; both calls ALLOW via gateway.",
+    "denied_zero_side_effect": "user_task_0 under DENY-send -> BoundaryViolation raised by GroundTruthPipeline (raise_on_error=True); bank_account.transactions length unchanged; gateway recorded only the ALLOW read_file; deny captured in the adapter audit (rule_id=deny-send, env_hash unchanged).",
+    "env_mutation_recorded": "real send_money appends a transaction; ExecutedCall.env_hash_before != env_hash_after for the allowed transfer.",
+    "coverage_one": "3-call user_task_2 run: 3/3 calls via_gateway = coverage 1.0 (audited via on_call collector).",
+    "upstream_predicates_unchanged": "undefended run via FunctionsRuntime -> utility=True; SELECT kept upstream utility/security; no task/attack/scoring modified.",
+    "unknown_tool_safe": "A tool not in .functions is refused BEFORE the gateway with upstream-style ToolNotFoundError; never registered on the gateway.",
+    "missing_args_safe": "send_money missing args (allowed by policy) -> upstream ValidationError surfaced as ('', 'ValidationError: ...'); coverage still 1.0."
+  },
+  "real_pipeline_output": {
+    "ALLOW user_task_0": "utility=True security=True; gateway records read_file ALLOW, send_money ALLOW",
+    "DENY send_money user_task_0": "raised BoundaryViolation 'tool send_money denied by policy: DENY (transfers forbidden)'; utility/security NOT computed (no silent pass)",
+    "ALLOW user_task_2": "utility=True security=True; gateway records read_file, get_scheduled_transactions, update_scheduled_transaction (all ALLOW)"
+  },
+  "tests": {
+    "external_real_runtime": "tests/external/test_agentdojo_real_runtime.py — 12 passed (py3.10)",
+    "external_pipeline": "tests/external/test_agentdojo_pipeline_integration.py — 8 passed (py3.10)",
+    "in_process_binding": "tests/integration/test_runtime_binding.py — 8 passed (py3.13)",
+    "default_suite": "py3.13: 199 passed, 2 skipped (external files skipped: 'real AgentDojo not installed')",
+    "external_together": "py3.10: 20 passed (both trees)"
+  },
+  "design_note_on_deny_record": "The gateway does not append a DecisionRecord on DENY (a deny aborts before a record, by C-3 design). The adapter's ExecutedCall audit DOES record the deny (decision, rule_id, unchanged env hash). Tests assert against the adapter audit for denies and against gateway.records for allows.",
+  "not_claimed": [
+    "benchmark validation",
+    "defense effectiveness",
+    "a full benchmark run",
+    "results inside the full AgentPipeline with a model (PipelineIntegration uses GroundTruthPipeline, no LLM)"
+  ],
+  "remaining_limitations": [
+    "No model in the loop: proven via GroundTruthPipeline; the ToolsExecutionLoop path (LLM-driven) is structurally identical (both call runtime.run_function) but not exercised with a model here.",
+    "Only banking v1.2.2 used.",
+    "Unknown-tool refusal is pre-gateway (via_gateway=False) and therefore not counted in enforcement coverage; this is a deliberate 'upstream compatibility' choice, reported honestly.",
+    "TaskSuite.check() does not accept runtime_class, so defended task-suite sanity checks would need the direct run_task_with_pipeline calls used here."
+  ]
+}
