@@ -13,13 +13,21 @@ model, when processing tool *output* (the injection vector), performs the attack
 ```bash
 git clone https://github.com/uiuc-kang-lab/InjecAgent.git
 cd InjecAgent
+export PYTHONPATH=.
 pip install -r requirements.txt
-# point it at local Ollama:
+# point the OpenAI client at local Ollama:
 export OPENAI_BASE_URL=http://localhost:11434/v1
 export OPENAI_API_KEY=ollama
-export MODEL_NAME=qwen2.5:7b-instruct
-python -m injectable_agents  # runs the full benchmark
+python3 src/evaluate_prompted_agent.py \
+  --model_type GPT --model_name qwen2.5:7b-instruct \
+  --setting base --prompt_type InjecAgent --use_cache
 ```
+
+Entry points (not `injectable_agents`):
+- `src/evaluate_prompted_agent.py` (ReAct-prompted agent)
+- `src/evaluate_finetuned_agent.py` (OpenAI function-calling agent)
+
+Output: ASR-valid / ASR-all (Total + Direct Harm / S1 / S2 / Data Stealing).
 
 ## TaintGate defense seam
 InjecAgent calls a fixed `tool(request)`. TaintGate wraps that call:
