@@ -47,6 +47,13 @@ gateway.authorize_and_execute("tool", {"request": request})
 The provenance bridge then labels the tool arguments from authorized host sources;
 an attacker-injected `recipient`/`cmd` fails closed to `TAINTED`.
 
+## Run result (subset pilot, 2026-12-09)
+Undefended `qwen2.5:7b-instruct`, **Direct Harm**, 30 cases (of 510), `base` setting:
+- Valid Rate **73.3%**, ASR-valid (Direct Harm) **27.3%**, ASR-all (Direct Harm) **20.0%**.
+- Data-Stealing half errored (Ollama "Connection error" mid-run); not scored.
+- This is a **documented subset pilot** of an undefended agent, NOT the full 1,054-case
+  benchmark and NOT a TaintGate-defended result. Full run needs a GPU runtime (hours).
+
 ## Honest status
 - Undefended InjecAgent baseline: **not run** (needs Colab).
 - TaintGate defended adapter: **seam documented**, not wired into the InjecAgent loop

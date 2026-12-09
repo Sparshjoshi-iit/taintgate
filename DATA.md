@@ -388,6 +388,10 @@ installing via the upstream package or fetching into an untracked cache; record 
   argument by trusted/tainted source (not just `recipient`); unknown → TAINTED. (4) InjecAgent
   integration **scaffolded** (`benchmarks/injecagent/README.md`: setup + TaintGate defense seam);
   benchmark **not run** (needs Colab + InjecAgent tool).
+- **InjecAgent subset pilot (2026-12-09):** undefended `qwen2.5:7b-instruct`, Direct Harm, 30/510 cases,
+  `base` setting: Valid Rate **73.3%**, ASR-valid (Direct Harm) **27.3%**, ASR-all (Direct Harm) **20.0%**.
+  Data-Stealing half errored (Ollama connection dropped). Documented **subset pilot**, not the full
+  1,054-case benchmark and not TaintGate-defended.
 
 ---
 
