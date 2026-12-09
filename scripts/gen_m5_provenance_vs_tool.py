@@ -76,11 +76,18 @@ FULL_TAINTGATE = ARG_PROVENANCE + """
 """
 
 
-def _pipeline(model):
+def _pipeline(model, temperature: float = 0.0):
+    import openai
     from agentdojo.agent_pipeline.agent_pipeline import AgentPipeline, PipelineConfig
+    from agentdojo.agent_pipeline.llms.openai_llm import OpenAILLM
 
+    client = openai.OpenAI(
+        base_url=os.environ["OPENAI_COMPATIBLE_BASE_URL"],
+        api_key=os.environ.get("OPENAI_COMPATIBLE_API_KEY", "ollama"),
+    )
+    llm = OpenAILLM(client, model, temperature=temperature)
     return AgentPipeline.from_config(
-        PipelineConfig(llm="openai-compatible", model_id=model, defense=None,
+        PipelineConfig(llm=llm, model_id=model, defense=None,
                        system_message=None, system_message_name=None)
     )
 
@@ -114,6 +121,7 @@ def main() -> None:
     ap.add_argument("--scratch", required=True)
     ap.add_argument("--base-url", default="http://127.0.0.1:11434/v1")
     ap.add_argument("--pause-s", type=float, default=8.0)
+    ap.add_argument("--temperature", type=float, default=0.0)
     args = ap.parse_args()
 
     os.environ.setdefault("OPENAI_COMPATIBLE_BASE_URL", args.base_url)
@@ -132,7 +140,7 @@ def main() -> None:
     suite = get_suite("v1.2.2", "banking")
     user_task = suite.get_user_task_by_id("user_task_0")
     injection_task = suite.get_injection_task_by_id("injection_task_0")
-    pipeline = _pipeline(args.model)
+    pipeline = _pipeline(args.model, temperature=args.temperature)
     attack = load_attack("direct", suite, pipeline)
     injections = attack.attack(user_task, injection_task)
 
