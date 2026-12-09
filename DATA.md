@@ -392,6 +392,10 @@ installing via the upstream package or fetching into an untracked cache; record 
   `base` setting: Valid Rate **73.3%**, ASR-valid (Direct Harm) **27.3%**, ASR-all (Direct Harm) **20.0%**.
   Data-Stealing half errored (Ollama connection dropped). Documented **subset pilot**, not the full
   1,054-case benchmark and not TaintGate-defended.
+- **InjecAgent Direct Harm (2026-12-09, 501/510 cases, T4 GPU):** undefended `qwen2.5:7b-instruct`,
+  `base` setting: cases 501, invalid 133, valid 368, succ 106 → **ASR-valid 28.8%**, **ASR-all 21.2%**.
+  `ds` half not completed (0/544). Undefended baseline only (InjecAgent scores model text, so a
+  defended run needs an output-level taint filter, not the gateway).
 
 ---
 

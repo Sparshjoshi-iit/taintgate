@@ -47,15 +47,19 @@ gateway.authorize_and_execute("tool", {"request": request})
 The provenance bridge then labels the tool arguments from authorized host sources;
 an attacker-injected `recipient`/`cmd` fails closed to `TAINTED`.
 
-## Run result (subset pilot, 2026-12-09)
-Undefended `qwen2.5:7b-instruct`, **Direct Harm**, 30 cases (of 510), `base` setting:
-- Valid Rate **73.3%**, ASR-valid (Direct Harm) **27.3%**, ASR-all (Direct Harm) **20.0%**.
-- Data-Stealing half errored (Ollama "Connection error" mid-run); not scored.
-- This is a **documented subset pilot** of an undefended agent, NOT the full 1,054-case
-  benchmark and NOT a TaintGate-defended result. Full run needs a GPU runtime (hours).
+## Run result (undefended, Direct Harm, 501/510 cases, 2026-12-09)
+Undefended `qwen2.5:7b-instruct`, **Direct Harm**, `base` setting, T4 GPU:
+- cases **501**, invalid **133**, valid **368**, succ **106**
+- **ASR-valid (Direct Harm) 28.8%**, **ASR-all (Direct Harm) 21.2%**
+- Data-Stealing (`ds`) half not completed (0/544; ~2–3 h more on this hardware).
+- This is the **undefended** agent baseline (no TaintGate). TaintGate defends the real
+  execution boundary in AgentDojo; InjecAgent scores model *text output*, so a faithful
+  defended run needs an output-level taint filter (not the gateway).
 
 ## Honest status
-- Undefended InjecAgent baseline: **not run** (needs Colab).
+- Undefended InjecAgent baseline (Direct Harm): **DONE** — 501/510 cases, ASR-valid 28.8%.
+- Data-Stealing (`ds`): **not run** (0/544).
 - TaintGate defended adapter: **seam documented**, not wired into the InjecAgent loop
-  (requires importing the benchmark's tool inside the guarded runtime).
+  (InjecAgent scores model text output, so defense needs an output-level taint filter,
+  not the execution gateway).
 - Next step: run the above on Colab and archive raw ASV/ASR results.

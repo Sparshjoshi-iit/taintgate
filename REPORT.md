@@ -44,6 +44,7 @@ cloud deployment, which need external resources documented below. Nothing is fab
 | Benign success (defended provenance) | preserved (`utility=true`) | Colab paired run |
 | Enforcement overhead | gateway **71 µs/call**, guarded **83 µs/call** (~0.1 ms) | `scripts/measure_overhead.py` |
 | Test suite | **339** (py3.13) + **49** (py3.10 external) | `pytest` |
+| InjecAgent undefended (Direct Harm, 501/510) | **ASR-valid 28.8%**, ASR-all 21.2% | `benchmarks/injecagent/` |
 
 - **Deterministic adversarial eval** (real AgentDojo Banking): undefended harmful
   **8/8** → defended harmful **0/8**; coverage **1.0**; false blocks **0/4**.
