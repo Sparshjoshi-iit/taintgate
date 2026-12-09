@@ -86,6 +86,12 @@ Raw: `artifacts/M5/provenance_vs_tool.jsonl`. This is a single-seed pilot (n=1 p
 scenario) — no confidence intervals — but the utility-vs-security trade-off is directly
 demonstrated.
 
+**Full undefended baseline (Colab, complete):** `qwen2.5:7b-instruct` on Banking v1.2.2
+`direct` attack, all 153 runs: **benign utility 44.44%**, **AgentDojo security 7.64%**
+(i.e. the undefended model is exploited on ~92% of pairs; note the documented caveat that
+`security=true` does not reliably equal "blocked" — actual side-effect auditing is the
+real metric).
+
 ## 3. Awaiting external resources (implemented, not live-run)
 
 1. **Live model inference** — `OllamaTextModel` is wired into the detector, summarizer,

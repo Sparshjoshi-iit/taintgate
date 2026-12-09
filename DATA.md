@@ -369,6 +369,11 @@ installing via the upstream package or fetching into an untracked cache; record 
   argument_provenance / full_taintgate **0** (denied). Conclusion: argument-level provenance **blocks
   the attack and preserves the legitimate operation**, whereas tool-level blocks both. n=1/scenario,
   no CIs.
+- **Full undefended Banking baseline (Colab, complete 2026-12-09):** `qwen2.5:7b-instruct`, v1.2.2,
+  `direct` attack, all 153 runs. **Benign utility 44.44%**; **AgentDojo security 7.64%** (undefended
+  model exploited on ~92% of pairs). Injection tasks solvable as user tasks 7/9. Security-semantics
+  caveat applies (see above): `security=true` ≠ reliably "blocked"; actual side-effect audit is the
+  real metric.
 - **Final outstanding work (2026-12-08):** (1) Provenance-bridge poisoning **fixed** — transaction/
   scheduled history is agent-mutable, so trusted sources are now only the host-configured allowlist +
   immutable account IBAN (`tests/unit/test_provenance_bridge.py`, 8 pass). (2) PostgreSQL audit
