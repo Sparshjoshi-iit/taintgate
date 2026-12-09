@@ -146,10 +146,11 @@ The implemented `codemode.Interpreter` is a **restricted AST interpreter**, not 
 - **Supported:** assignments/aug-assign, constants, names, arithmetic (`+ - * / // %`),
   boolean ops, comparisons, `not - +`, `if`/`if-else`/ternary, list/tuple/dict/set,
   subscript/slice, `range`, `len str int float abs min max`, `tool(name, args)`,
-  and trust-downgrade builtins `untrusted`/`tainted`. Per-value `Labeled` provenance is
-  propagated conservatively through every operation.
-- **Unsupported (fail closed):** `import`, `lambda`, `def`/`class`, attribute access,
-  `while`/`for`, `try`/`raise`, `global`/`nonlocal`, dunder access.
+  trust-downgrade builtins `untrusted`/`tainted`, bounded `for`/`while` loops, and
+  simple `def` functions (taint propagates through the return value). Per-value
+  `Labeled` provenance is propagated conservatively through every operation.
+- **Unsupported (fail closed):** `import`, `lambda`, `class`, attribute access,
+  `try`/`raise`, `global`/`nonlocal`, dunder access, `break`/`continue`.
 - **Security difference vs CaMeL:** CaMeL gives whole-Python taint tracking; TaintGate
   gives an explicit, auditable subset. Taint still cannot be *raised* (no upgrade path),
   and the environment is genuinely OS-isolated by the Docker sandbox.

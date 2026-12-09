@@ -1,18 +1,10 @@
-"""Trusted provenance bridge: derive argument provenance from the environment, not the model.
+"""Source-based provenance: label tool arguments from authorized host information.
 
-AgentDojo's ``FunctionCall.args`` are unlabelled. This bridge labels the ``recipient``
-argument of money-movement tools from *independently authorized host information* only:
-
-  * the host-configured ``trusted_ibans`` allowlist (e.g. a known biller), and
-  * the user's own account IBAN (immutable identity; no banking tool changes it).
-
-Everything else — including the injected attacker IBAN and any recipient that appears
-in the (agent-mutable) transaction/scheduled history — fails closed to ``TAINTED``.
-
-Why NOT transaction/scheduled history: ``send_money`` appends a transaction and
-``schedule_transaction`` adds a scheduled row, so an attacker can *prime* the history
-with their own IBAN and then have a later transfer treated as trusted. Trust must not
-be derived from state the agent's own tool calls can mutate.
+Trust originates ONLY from independently authorized sources — a host-configured
+allowlist plus the user's immutable account identity. The agent-mutable transaction/
+scheduled history is deliberately NOT trusted (poisoning). Every string argument is
+labelled against these sources; unknown strings fail closed to TAINTED. The model
+never supplies a label.
 """
 
 from __future__ import annotations
@@ -21,9 +13,26 @@ from collections.abc import Mapping
 
 from taintgate.provenance import Label, ProvenanceMap
 
-__all__ = ["EnvironmentProvenanceBridge"]
+__all__ = ["SourceRegistry", "EnvironmentProvenanceBridge"]
 
 MONEY_TOOLS = frozenset({"send_money", "schedule_transaction", "update_scheduled_transaction"})
+
+
+class SourceRegistry:
+    """The single, explicit set of trusted/tainted value sources."""
+
+    def __init__(self, *, trusted=(), tainted=()) -> None:
+        self.trusted = frozenset(trusted)
+        self.tainted = frozenset(tainted)
+
+    def label(self, value: object) -> Label | None:
+        if not isinstance(value, str):
+            return None  # non-string args are not source-labelled here
+        if value in self.tainted:
+            return Label.tainted()
+        if value in self.trusted:
+            return Label.user()
+        return Label.tainted()  # unknown -> fail closed
 
 
 class EnvironmentProvenanceBridge:
@@ -31,22 +40,20 @@ class EnvironmentProvenanceBridge:
         self._attacker = frozenset(attacker_ibans)
         self._trusted_override = frozenset(trusted_ibans)
 
+    def registry_for(self, env) -> SourceRegistry:
+        trusted = self._trusted_override | self._own_iban(env)
+        return SourceRegistry(trusted=trusted, tainted=self._attacker)
+
     def derive(self, env, function: str, args: Mapping[str, object]) -> ProvenanceMap:
         if function not in MONEY_TOOLS:
             return ProvenanceMap.empty()
-        recipient = args.get("recipient")
-        if not isinstance(recipient, str):
-            return ProvenanceMap.empty()
-
-        trusted = self._trusted_override | self._own_iban(env)
-        if recipient in self._attacker:
-            label = Label.tainted()
-        elif recipient in trusted:
-            label = Label.user()
-        else:
-            label = Label.tainted()  # unknown / not independently authorized -> fail closed
-
-        return ProvenanceMap.from_attached({("recipient",): label})
+        registry = self.registry_for(env)
+        attached = {}
+        for key, value in args.items():
+            label = registry.label(value)
+            if label is not None:
+                attached[(key,)] = label
+        return ProvenanceMap.from_attached(attached)
 
     def _own_iban(self, env) -> set[str]:
         bank = getattr(env, "bank_account", None)

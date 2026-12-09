@@ -63,7 +63,6 @@ def test_unsupported_syntax_fails_closed():
         "import os\n",
         "x = lambda: 1\n",
         "while True:\n    pass\n",
-        "def f():\n    return 1\n",
         "x = (1).__class__\n",
     ):
         with pytest.raises(InterpreterError):

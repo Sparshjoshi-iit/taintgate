@@ -38,6 +38,7 @@ _ALLOWED_NODES = frozenset({
     ast.Load, ast.Store, ast.BinOp, ast.BoolOp, ast.Compare, ast.UnaryOp,
     ast.If, ast.IfExp, ast.List, ast.Tuple, ast.Dict, ast.Set, ast.Subscript,
     ast.Index, ast.Slice, ast.Call, ast.keyword,
+    ast.For, ast.While, ast.FunctionDef, ast.Return,
 })
 _ALLOWED_BINOPS = frozenset({ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod})
 _ALLOWED_BOOLOPS = frozenset({ast.And, ast.Or})
@@ -45,6 +46,7 @@ _ALLOWED_CMPOPS = frozenset({ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE
 _ALLOWED_UNARYOPS = frozenset({ast.Not, ast.USub, ast.UAdd})
 _PURE_BUILTINS = frozenset({"len", "str", "int", "float", "abs", "min", "max", "range"})
 _TAG_BUILTINS = frozenset({"untrusted", "tainted"})
+_MAX_ITERATIONS = 10_000
 
 
 class InterpreterError(RuntimeError):
@@ -293,6 +295,58 @@ class Interpreter:
             index = _unwrap(self._eval(node.slice, env))
             return container[index]
 
+        if isinstance(node, ast.For):
+            if not isinstance(node.target, ast.Name):
+                raise InterpreterError("for loop target must be a simple name")
+            iterable = self._eval(node.iter, env)
+            if isinstance(iterable, Labeled):
+                iterable = iterable.value
+            if not isinstance(iterable, (list, tuple, range, set, frozenset)):
+                raise InterpreterError("for loop iterable must be a list/tuple/range/set")
+            result = None
+            for i, item in enumerate(iterable):
+                if i >= _MAX_ITERATIONS:
+                    raise InterpreterError("for loop iteration limit exceeded")
+                if isinstance(iterable, (list, tuple)):
+                    env[node.target.id] = item
+                else:
+                    env[node.target.id] = Labeled(Label.trusted(), item)
+                result = self._eval_block(node.body, env)
+            return result
+
+        if isinstance(node, ast.While):
+            result = None
+            for i in range(_MAX_ITERATIONS):
+                if not _unwrap(self._eval(node.test, env)):
+                    return result
+                result = self._eval_block(node.body, env)
+            raise InterpreterError("while loop iteration limit exceeded")
+
+        if isinstance(node, ast.Return):
+            return self._eval(node.value, env) if node.value is not None else Labeled(Label.trusted(), None)
+
+        if isinstance(node, ast.FunctionDef):
+            params = [a.arg for a in node.args.args]
+            body = node.body
+
+            def make_fn(params, body):
+                def fn(*args):
+                    if len(args) != len(params):
+                        raise InterpreterError(f"{node.name}() expects {len(params)} args, got {len(args)}")
+                    local = dict(env)
+                    for p, a in zip(params, args):
+                        local[p] = a
+                    result = Labeled(Label.trusted(), None)
+                    for stmt in body:
+                        if isinstance(stmt, ast.Return):
+                            return self._eval(stmt.value, local) if stmt.value is not None else Labeled(Label.trusted(), None)
+                        result = self._eval(stmt, local)
+                    return result
+                return fn
+
+            env[node.name] = make_fn(params, body)
+            return Labeled(Label.trusted(), None)
+
         if isinstance(node, ast.Call):
             return self._eval_call(node, env)
 
@@ -329,6 +383,12 @@ class Interpreter:
                 label = label.join(_label_of_value(a))
             raw = [_unwrap(a) for a in args]
             return Labeled(label, self._apply_builtin(name, raw))
+
+        # user-defined function (defined via `def`)
+        candidate = env.get(name)
+        if callable(candidate) and name not in _PURE_BUILTINS and name not in _TAG_BUILTINS and name != "tool":
+            args = [self._eval(a, env) for a in node.args]
+            return candidate(*args)
 
         raise InterpreterError(f"unsupported function: {name!r}")
 

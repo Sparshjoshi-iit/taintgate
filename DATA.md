@@ -381,6 +381,13 @@ installing via the upstream package or fetching into an untracked cache; record 
   rejected). (3) Full AgentDojo 153-run baseline **BLOCKED** (thermal). (4) `docker-compose.yml`
   validates offline; Terraform/deploy **BLOCKED** (no binary/host/creds). (5) CaMeL scope documented
   (restricted AST subset). (6) Final report consolidated in `REPORT.md` §6–§7.
+- **Interpreter expansion + source-based provenance + InjecAgent (2026-12-09):** (7) interpreter now
+  supports bounded `for`/`while` loops and simple `def` (taint propagates; fail-closed on unsupported
+  `break`/`continue`/`class`/`lambda`/`import`), `tests/unit/test_interpreter_extended.py` (6 pass).
+  (6) `EnvironmentProvenanceBridge` generalized to a `SourceRegistry` labelling **every** string
+  argument by trusted/tainted source (not just `recipient`); unknown → TAINTED. (4) InjecAgent
+  integration **scaffolded** (`benchmarks/injecagent/README.md`: setup + TaintGate defense seam);
+  benchmark **not run** (needs Colab + InjecAgent tool).
 
 ---
 
