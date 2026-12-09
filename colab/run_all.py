@@ -30,6 +30,7 @@ def main():
     args = ap.parse_args()
 
     # 1) install + start Ollama (free local model)
+    sh("apt-get update -qq && apt-get install -y -qq zstd", shell=True)
     sh("curl -fsSL https://ollama.com/install.sh | sh", shell=True)
     threading.Thread(target=lambda: subprocess.run(["ollama", "serve"]), daemon=True).start()
     time.sleep(8)
