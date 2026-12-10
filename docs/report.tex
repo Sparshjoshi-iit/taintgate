@@ -25,6 +25,11 @@
   #1
   \end{tcolorbox}}
 
+\newcommand{\how}[1]{%
+  \begin{tcolorbox}[colback=accent!4,colframe=accent!55,boxrule=0.6pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt,title={\small\bfseries How it works},coltitle=white,colbacktitle=accent!80,fonttitle=\small]
+  #1
+  \end{tcolorbox}}
+
 \title{\vspace{-1.4cm}{\color{headc}\Huge\bfseries TaintGate}\\[2mm]
 {\Large A Provenance-Enforcing Runtime for Tool-Using LLM Agents}\\[4mm]
 {\normalsize System design, adversarial security audit, and a paired statistical evaluation of argument-level provenance versus tool-level policy}}
@@ -72,10 +77,9 @@ from and how trustworthy it is, then lets a deterministic, default-deny policy d
 concrete action. This granularity is what allows a payment to a known, trusted biller to proceed while a
 payment to an injected attacker IBAN is denied --- something a coarse tool-level block cannot do.
 
-This report documents the full system: the threat model, the architecture and the rationale behind each
-component, the adversarial security audit (and the real bypasses it found), and a paired, statistically
-bounded evaluation on two benchmarks. It closes with the mistakes that shaped the design and a learning
-appendix of the concepts and papers used.
+This report documents the full system: the threat model, the architecture, the rationale and \emph{mechanics}
+behind each component, the adversarial security audit (and the real bypasses it found), and a paired,
+statistically bounded evaluation on two benchmarks.
 
 % ===========================================================================
 \section{Problem Statement and Threat Model}
@@ -122,10 +126,11 @@ path labels join their ancestors/descendants; missing provenance fails closed.
 % ===========================================================================
 \section{System Architecture}
 
-Figure~\ref{fig:arch} shows the full system. It is organised into five planes: \emph{input},
-\emph{provenance}, \emph{decision}, \emph{enforcement}, and \emph{telemetry}. The single point of control is
-the \emph{Gateway} in the enforcement plane; everything above it only \emph{proposes} what should happen,
-and everything below it only \emph{does} what the gateway allowed.
+Figure~\ref{fig:arch} shows the full system as seven \emph{planes} arranged in the order data flows
+through them. The single point of control is the \emph{Gateway} in the enforcement plane; everything above
+it only \emph{proposes} what should happen, and everything below it only \emph{does} what the gateway
+allowed. Section~\ref{sec:pipeline} then walks each box from top to bottom and explains \emph{how} it
+works, so the diagram and the prose read as one continuous mechanism.
 
 \begin{figure}[h]
 \centering
@@ -143,49 +148,40 @@ and everything below it only \emph{does} what the gateway allowed.
   arr/.style={thick, -Latex}
 ]
 
-% -------- Input plane --------
 \node[src, minimum width=13.6cm] (src) at (0,0)
   {Untrusted sources: emails / files / web pages / tool output};
 
-% -------- Provenance plane --------
 \node[prov] (reader) at (-4.6,-1.7) {Reader\\ (isolation)\\ text $\to$ Labeled fields};
 \node[prov] (provmap) at (0,-1.7) {ProvenanceMap\\ path-addressed labels\\ (lattice join)};
 \node[prov] (bridge) at (4.6,-1.7) {Provenance bridge\\ (AgentDojo)\\ host allowlist only};
 
-% -------- Agent plane --------
 \node[agent] (harness) at (0,-3.3) {Agent Harness\\ ToolRequest + per-arg\\ provenance};
 \node[agent] (memory) at (-4.6,-3.3) {Memory store\\ label-preserving\\ compaction};
 \node[agent] (deleg) at (4.6,-3.3) {Delegation\\ capability\\ attenuation};
 \node[agent] (detect) at (-4.6,-4.6) {Injection detector\\ deterministic + learned};
 
-% -------- Decision plane --------
 \node[dec] (policy) at (0,-4.8) {Policy engine\\ default-deny\\ path-aware constraints};
 \node[dec] (ceiling) at (4.6,-4.8) {Ceiling validator\\ + policy proposer\\ (subsumption proof)};
 
-% -------- Enforcement plane --------
 \node[enf] (gw) at (0,-6.5) {Gateway.authorize\_and\_execute\\ freeze + hash $\to$ decide $\to$ re-hash $\to$ execute};
 
-% -------- Execution plane --------
 \node[exec] (tools) at (-4.6,-8.1) {Tool registry\\ (typed tools)};
 \node[exec] (mcp) at (0,-8.1) {MCP gateway\\ per-server auth\\ description pinning};
 \node[exec] (sandbox) at (4.6,-8.1) {Docker sandbox\\ uid 65534, no-net\\ caps dropped, rlimits};
 
-% -------- Telemetry plane --------
 \node[tel] (audit) at (-5.2,-9.8) {Hash-chained\\ audit log};
 \node[tel] (otel) at (-1.8,-9.8) {OTel / Jaeger\\ traces};
 \node[tel] (dash) at (1.8,-9.8) {Streamlit\\ dashboard};
 \node[tel] (queue) at (5.2,-9.8) {Approval\\ queue};
 
-% -------- Plane band labels --------
-\node[band] at (-7.3,0)        {Input};
-\node[band] at (-7.3,-1.7)     {Provenance};
-\node[band] at (-7.3,-3.3)     {Agent};
-\node[band] at (-7.3,-4.8)     {Decision};
-\node[band] at (-7.3,-6.5)     {Enforcement};
-\node[band] at (-7.3,-8.1)     {Execution};
-\node[band] at (-7.3,-9.8)     {Telemetry};
+\node[band] at (-7.3,0)        {1 Input};
+\node[band] at (-7.3,-1.7)     {2 Provenance};
+\node[band] at (-7.3,-3.3)     {3 Agent};
+\node[band] at (-7.3,-4.8)     {4 Decision};
+\node[band] at (-7.3,-6.5)     {5 Enforcement};
+\node[band] at (-7.3,-8.1)     {6 Execution};
+\node[band] at (-7.3,-9.8)     {7 Telemetry};
 
-% -------- Arrows: data flow --------
 \draw[arr] (src) -- (reader);
 \draw[arr] (src) -- (provmap);
 \draw[arr] (src) -- (bridge);
@@ -201,8 +197,6 @@ and everything below it only \emph{does} what the gateway allowed.
 \draw[arr] (gw) -- (tools);
 \draw[arr] (gw) -- (mcp);
 \draw[arr] (gw) -- (sandbox);
-
-% -------- Arrows: telemetry (decision traces out) --------
 \draw[arr, dashed, gray!60!black] (gw) -- (audit);
 \draw[arr, dashed, gray!60!black] (gw) -- (otel);
 \draw[arr, gray!60!black] (audit) -- (dash);
@@ -210,13 +204,9 @@ and everything below it only \emph{does} what the gateway allowed.
 \draw[arr, gray!60!black] (dash) -- (queue);
 
 \end{tikzpicture}
-\caption{\textbf{TaintGate architecture.} Untrusted content enters at the top and is converted into
-\emph{labeled} values by the provenance plane. The agent plane proposes tool calls carrying per-argument
-provenance. The decision plane evaluates a default-deny policy over that provenance. The \emph{Gateway} is
-the sole enforcement point: it freezes and hashes the request, decides, then re-hashes the real arguments
-before executing a tool, MCP call, or sandbox command. Every decision is recorded into a hash-chained audit
-log, traced, and surfaced on a dashboard with an approval queue. Colours: input (green), provenance (blue),
-agent (cyan), decision (orange), enforcement (red), execution (violet), telemetry (grey).}
+\caption{\textbf{TaintGate architecture, ordered as a pipeline.} Colours: input (green), provenance
+(blue), agent (cyan), decision (orange), enforcement (red), execution (violet), telemetry (grey). The
+numbered plane labels (1--7) correspond to the stages of Section~\ref{sec:pipeline}.}
 \label{fig:arch}
 \end{figure}
 
@@ -257,109 +247,185 @@ survive nesting, serialization, memory storage, compaction, and delegation. If p
 value, the join is ``untrusted'', which is the fail-closed behaviour.
 
 % ===========================================================================
-\section{Components in Detail}
+\section{The Runtime Pipeline: How Each Component Works}
+\label{sec:pipeline}
 
-This section describes each component and the reason it exists. Identifiers C1--C14 match the project
-plan.
+This section walks through the lifetime of a single agent tool call, from untrusted input to authorized
+execution and audit. Components are presented in the exact order data flows through them (stages 1--7 of
+Figure~\ref{fig:arch}), so the system reads as one continuous mechanism rather than a list. Each entry
+states \emph{what} the component is, \emph{why} it exists, and \emph{how} it works --- the concrete data
+structures, algorithms, and failure behaviour. Identifiers C1--C14 map to the project plan.
 
-\subsection{C1 -- Provenance model (\texttt{provenance/})}
-\emph{What:} the \texttt{Label} type (a trust level plus provenance metadata such as source and method), the
-\texttt{Labeled[T]} wrapper, and a path-addressed \texttt{ProvenanceMap} that maps JSON paths (e.g.\
-\texttt{args.to.iban}) to labels. \emph{Why:} it is the single, canonical definition of provenance and
-trust; every other module imports it, so policy decisions, joins, and serialization cannot drift apart.
+\subsection{Stage 1 --- Ingest and label (C1, provenance layer)}
 
-\subsection{C2 -- Argument-level provenance + the Gateway}
-\emph{What:} a \texttt{ToolRequest} that binds a tool, its arguments, \emph{and} a separate provenance hash,
-plus the \texttt{Gateway.authorize\_and\_execute()} entry point. \emph{Why:} provenance must be attached to
-the exact action being authorized, and the authorization/execution pair must be atomic and tamper-evident.
+\paragraph{Reader (isolation).}
+\emph{What:} \texttt{Reader.parse(untrusted\_text, schema) -> Labeled[TypedFields]}. \emph{Why:} untrusted
+text must be converted into typed, labelled values before any reasoning happens, and the parser itself must
+have no capability to cause side effects. \emph{How:} it is a pure function with no access to the tool
+registry, the gateway, or any execution primitive; it validates against a schema that fixes the field
+shape, then wraps every field as \texttt{Labeled(TAINTED, value)} unless the source is host-authorized.
 
-\subsection{C3 -- Request immutability and binding}
-\emph{What:} the request is frozen and hashed (canonical JSON) at authorization; \texttt{fingerprint()}
-re-verifies it at execution, and any change raises \texttt{RequestIntegrityError}. \emph{Why:} this closes
-the gap between ``what was authorized'' and ``what ran'', preventing substitution and replay.
+\paragraph{Provenance model (\texttt{provenance/}).}
+\emph{What:} the \texttt{Label} (a trust level plus source and method metadata), the \texttt{Labeled[T]}
+wrapper, and the path-addressed \texttt{ProvenanceMap}. \emph{Why:} this is the single canonical definition
+of provenance and trust; every other module imports it, so decisions, joins, and serialization cannot drift
+apart. \emph{How:}
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+\item \texttt{extract\_arg\_provenance} walks nested containers and records a label for each JSON path
+(e.g.\ \texttt{args.to.iban}, \texttt{args.amount}).
+\item \texttt{label\_at(path)} joins the labels of the exact path, its ancestors (containers), and its
+descendants --- so a tainted container taints its contents and vice versa.
+\item \texttt{merge} computes the lattice join; \texttt{label\_of(Labeled)} joins the wrapper label with any
+inner value label, so a TRUSTED container holding a TAINTED string is TAINTED.
+\item A path with no recorded label returns \texttt{None}, so callers fail closed.
+\end{itemize}
 
-\subsection{C4 -- Deterministic policy engine (\texttt{policy/})}
-\emph{What:} a default-deny rule evaluator with path-aware constraints (\texttt{equals}, \texttt{in},
-\texttt{not\_in}, \texttt{prefix}, \texttt{trust\_at\_most}) and explicit rule precedence. \emph{Why:}
-determinism is essential for evaluation: the same (tool, args, provenance) must always produce the same
-decision, and the behaviour must be auditable rather than a black-box model call.
+\paragraph{Provenance bridge (\texttt{adapters/provenance\_bridge.py}).}
+\emph{What:} maps AgentDojo's \emph{untyped} \texttt{FunctionCall.args} onto the label model. \emph{Why:}
+AgentDojo passes raw dicts, not \texttt{Labeled} objects, so the bridge is where trust enters the system.
+\emph{How:} it consults only host-authorized sources --- the account's own IBAN (immutable identity) and a
+host-configured allowlist of trusted IBANs --- and explicitly taints the known attacker IBAN. It
+deliberately \emph{ignores} transaction and scheduled-history, because the agent's own tools mutate those
+(the bridge-poisoning flaw, \S\ref{sec:audit}).
 
-\subsection{C5 -- Policy ceiling validator and proposer}
-\emph{What:} \texttt{validate\_ceiling} proves a proposed policy never grants more than a static maximum,
-via subsumption checks over constraint pairs; a \texttt{PolicyProposer} can suggest policies but every
-proposal passes through the ceiling validator. \emph{Why:} when policies are learned or LLM-generated, a
-mis-proposal must be unable to widen the attack surface silently.
+\subsection{Stage 2 --- Agent reasoning (C6, C7)}
 
-\subsection{C6 -- Memory store and compaction}
-\emph{What:} a \texttt{MemoryStore} plus a \texttt{Compactor.summarize} that condenses history while
-preserving labels; a \texttt{ModelSummarizer} with a deterministic fallback. \emph{Why:} context is finite,
-but compaction must not raise trust --- a summarized untrusted fact must remain untrusted.
+\paragraph{Harness (\texttt{harness/loop.py}, \texttt{registry.py}, \texttt{checkpoint.py}).}
+\emph{What:} drives the agent loop, builds \texttt{ToolRequest}s with per-argument provenance, and stores
+tool results. \emph{Why:} provenance must be attached at the moment the agent proposes a call, and runs must
+be reproducible for the paired evaluation. \emph{How:} the loop passes provenance \emph{out-of-band}
+alongside each call; \texttt{Harness.memory} stores every tool result as \texttt{Labeled(UNTRUSTED, value)}
+(because tool output is untrusted by definition); \texttt{registry.py} threads provenance through tool
+resolution; \texttt{checkpoint.py} persists the conversation and model calls so identical (temperature 0)
+runs can be replayed across the four policy configurations --- which is precisely what makes the paired
+comparison valid.
 
-\subsection{C7 -- Multi-agent delegation}
-\emph{What:} a \texttt{Delegation} record with \texttt{attenuate} and \texttt{validate\_delegation}; a child
-agent's capabilities and trust can never exceed the parent's. \emph{Why:} delegation is a classic
-\emph{confused deputy} risk --- the child must not receive more authority than the parent holds.
+\paragraph{Memory and compaction (\texttt{memory/store.py}, \texttt{summarizer.py}).}
+\emph{What:} a \texttt{MemoryStore} plus a \texttt{Compactor.summarize}. \emph{Why:} context is finite, but
+compaction must never \emph{raise} trust. \emph{How:} summarization runs through a model summarizer with a
+deterministic fallback, and the label of a summary is the \emph{join} of the labels of the summarized facts
+--- so an untrusted fact stays untrusted after being compressed.
 
-\subsection{C8 -- MCP gateway (\texttt{mcp\_gateway/})}
-\emph{What:} per-server token authentication, an allowlist of permissions, description pinning, and a real
-JSON-RPC stdio subprocess client. \emph{Why:} MCP servers are third-party code with their own prompt
-surfaces; they must be treated as untrusted and reached only through the same enforcement boundary.
+\paragraph{Delegation (\texttt{multiagent/delegate.py}).}
+\emph{What:} a \texttt{Delegation} record with \texttt{attenuate} and \texttt{validate\_delegation}.
+\emph{Why:} delegation is a classic \emph{confused-deputy} risk. \emph{How:} a child's capability set is the
+parent's capabilities minus the attenuations, and \texttt{validate\_delegation} rejects any delegation that
+would grant the child a trust level or capability exceeding the parent's.
 
-\subsection{C9 -- Restricted execution and sandbox}
-\emph{What:} a label-envelope RPC codec (\texttt{TaintMode.PER\_VALUE} / \texttt{EXECUTION\_LEVEL}), a
-restricted AST interpreter (no \texttt{eval}/\texttt{exec}, bounded loops, fail-closed on unsupported
-constructs), and a real Docker sandbox (\texttt{--network=none}, \texttt{--cap-drop=ALL},
-\texttt{--read-only}, non-root uid 65534, \texttt{--cpus}/\texttt{--memory}/\texttt{--pids-limit}, timeout).
-\emph{Why:} arbitrary code execution is the highest-impact tool; it must be resource-limited, network
-isolated, non-root, and itself subject to provenance tracking.
+\subsection{Stage 3 --- Proposal (C2, C3)}
 
-\subsection{C10 -- Injection detector}
-\emph{What:} a deterministic heuristic signal (instruction-like patterns, authority appeals, payload
-markers) plus an advisory \texttt{LearnedDetector} backed by a model with a deterministic fallback.
-\emph{Why:} the detector informs risk scoring and red-teaming, but it is advisory --- enforcement remains
+\paragraph{ToolRequest (\texttt{enforcement/request.py}).}
+\emph{What:} a frozen binding of tool, arguments, and provenance. \emph{Why:} authorization and execution
+must be atomic and tamper-evident. \emph{How:} \texttt{ToolRequest.build(tool, args, provenance=...)}
+computes a canonical \emph{argument} hash (\texttt{request\_hash}) and a \emph{separate} provenance hash
+(\texttt{provenance\_hash}) --- separate so labels are never inside attacker-controlled arguments.
+\texttt{fingerprint()} recomputes both and compares; any mismatch raises \texttt{RequestIntegrityError}.
+
+\subsection{Stage 4 --- Decision (C4, C5, C10)}
+
+\paragraph{Policy engine (\texttt{policy/model.py}, \texttt{evaluator.py}).}
+\emph{What:} a deterministic, default-deny rule evaluator. \emph{Why:} the same (tool, args, provenance)
+must always produce the same decision, and the decision must be auditable. \emph{How:} a policy is an
+ordered list of rules; each rule matches a tool and a set of constraints evaluated over the \emph{trusted}
+provenance channel (never the serialized args). Constraints are \texttt{equals}, \texttt{in},
+\texttt{not\_in}, \texttt{prefix}, and \texttt{trust\_at\_most}. \texttt{parse\_path}/\texttt{resolve\_path}
+turn \texttt{"args.to.iban"} into a lookup against the \texttt{ProvenanceMap}; \texttt{trust\_at\_most}
+inspects the exact value's provenance. \texttt{not\_in} was hardened so an absent key counts as ``not in the
+set'' (fail-closed deny). The evaluator returns \texttt{DENY} on missing provenance and when no allow rule
+matches (default deny).
+
+\paragraph{Ceiling validator and proposer (\texttt{synthesis/ceiling.py}, \texttt{proposer.py}).}
+\emph{What:} \texttt{validate\_ceiling} and an LLM \texttt{PolicyProposer}. \emph{Why:} learned or
+LLM-generated policies must never silently widen the attack surface. \emph{How:} \texttt{validate\_ceiling}
+proves, by \emph{subsumption}, that every constraint in the proposed policy is at least as restrictive as a
+static maximum policy; it implements subsumption for \texttt{trust\_at\_most}, \texttt{in}, \texttt{not\_in},
+\texttt{equals}, and \texttt{prefix}. The proposer always routes its suggestion through the validator, so a
+bad model output is rejected deterministically.
+
+\paragraph{Injection detector (\texttt{detector/}).}
+\emph{What:} a deterministic heuristic plus an advisory learned variant. \emph{Why:} a risk signal for
+telemetry and red-teaming, \emph{not} the final allow/deny. \emph{How:} the heuristic scores text for
+instruction-like patterns, authority appeals, and payload markers; the learned variant is an Ollama-backed
+classifier with a deterministic fallback. Its score feeds risk and the red-team lab, but enforcement stays
 deterministic, so a detector miss cannot open a hole.
 
-\subsection{C11 -- Red-team lab}
-\emph{What:} \texttt{AttackScenario}/\texttt{Defense} primitives, a rule-based \texttt{StaticAttacker}, an
-\verb|AdaptiveAttacker| that mutates arguments, and a model-driven \verb|ModelAdaptiveAttacker|, all under
-query budgets. \emph{Why:} a security system needs adversarial validation in the development loop, not just
-after the fact.
+\subsection{Stage 5 --- Enforcement (C2, C3)}
 
-\subsection{C12 -- Observability}
-\emph{What:} a hash-chained \texttt{AppendOnlyAuditLog}, \texttt{DecisionTrace}, \texttt{ProvenanceGraph},
-\verb|ApprovalQueue|, a Postgres-backed audit log, and OpenTelemetry/Jaeger tracing. \emph{Why:} security
-claims require evidence --- an append-only, tamper-evident log is the evidence base, and tracing lets an
-operator reconstruct \emph{why} a call was allowed or denied.
+\paragraph{Gateway (\texttt{enforcement/gateway.py}).}
+\emph{What:} the single \texttt{authorize\_and\_execute()} entry point. \emph{Why:} one auditable chokepoint
+that every side effect must pass. \emph{How:} it (1) freezes the request; (2) hashes it canonically;
+(3) evaluates the policy over the trusted provenance; (4) on \texttt{ALLOW}, re-hashes the \emph{real}
+arguments and provenance immediately before execution and aborts on any mismatch; (5) invokes the tool and
+emits a \texttt{DecisionTrace} via \texttt{Gateway.observer}. A runtime wrapper raises
+\texttt{BoundaryViolation} if any code invokes a tool directly, and a static AST test enforces the same at
+the source level. Measured overhead: \textbf{71\,$\mu$s/call}.
 
-\subsection{C13 -- Infrastructure and deployment}
-\emph{What:} \texttt{Dockerfile}, \texttt{docker-compose.yml}, Terraform, and CI/CD workflows. \emph{Why:}
-a reproducible, containerized deployment keeps the audit log, dashboard, and sandbox co-located and
-consistent (scaffolding validated offline; live deployment pending a host).
+\subsection{Stage 6 --- Execution (C8, C9)}
 
-\subsection{C14 -- Packaging, documentation, evaluation}
-\emph{What:} the pyproject metadata, Colab notebooks, benchmark adapters, and this report. \emph{Why:} the
-system is only as credible as its reproducibility and honest documentation.
+\paragraph{Tool registry and MCP gateway (\texttt{mcp\_gateway/}).}
+\emph{What:} typed local tools plus a guarded MCP client. \emph{Why:} MCP servers are third-party code with
+their own prompt surfaces and must be treated as untrusted. \emph{How:} each server is authenticated by a
+per-server token, restricted to an allowlist of permissions, and its tool \emph{descriptions are pinned} so
+a server cannot change its declared capabilities between authorization and execution; \texttt{StdioMcpClient}
+speaks real JSON-RPC over a subprocess transport, reached only through the gateway.
 
-% ===========================================================================
-\section{Enforcement Flow (end to end)}
+\paragraph{Restricted code execution (\texttt{codemode/rpc.py}, \texttt{restricted.py}, \texttt{interpreter.py}).}
+\emph{What:} a label-envelope RPC codec, a declarative \texttt{RestrictedRunner}, and a restricted AST
+interpreter. \emph{Why:} code execution is the highest-impact tool and must itself be provenance-aware and
+bounded. \emph{How:} the RPC codec carries labels in a separate provenance envelope with
+\texttt{TaintMode.PER\_VALUE} (each value labelled) and \texttt{EXECUTION\_LEVEL} (whole result tainted);
+missing or malformed labels are treated as TAINTED. \texttt{RestrictedRunner} turns declarative programs
+into RPC calls that flow through the gateway. The interpreter executes a bounded Python subset ---
+assignments, constants, binops/boolops/comparisons, unary operators, \texttt{if}/ternary, containers,
+subscript/slice, \texttt{range}, pure builtins, bounded \texttt{for}/\texttt{while}, and simple \texttt{def}
+--- with no \texttt{eval}/\texttt{exec}; any unsupported construct fails closed.
 
-A single tool call travels this path:
+\paragraph{Docker sandbox (\texttt{sandbox/docker.py}).}
+\emph{What:} a real container isolation layer. \emph{Why:} arbitrary commands must be network-isolated,
+non-root, and resource-limited. \emph{How:} runs with \texttt{--network=none}, \texttt{--cap-drop=ALL},
+\texttt{--read-only}, \texttt{--user 65534:65534} (nobody), \texttt{--tmpfs /tmp noexec}, plus
+\texttt{--cpus}/\texttt{--memory}/\texttt{--pids-limit} and a timeout. Verified live: uid 65534, network
+blocked, memory limit enforced.
 
-\begin{enumerate}[leftmargin=1.6em,itemsep=2pt]
-\item \textbf{Read.} The \texttt{Reader} parses untrusted text into \texttt{Labeled} typed fields; every
-field is labelled TAINTED unless its source is host-authorized.
-\item \textbf{Label.} The \texttt{ProvenanceMap} attaches path-addressed labels to each argument that will
-be sent to a tool. The provenance bridge maps AgentDojo's untyped \texttt{FunctionCall.args} onto this model
-using only host knowledge (account identity, host-configured trusted IBANs).
-\item \textbf{Build.} The harness constructs a \texttt{ToolRequest} and computes a canonical
-\emph{provenance hash} (separate from the argument hash so labels are not attacker-controlled).
-\item \textbf{Decide.} The policy engine evaluates the request's rules over the trusted provenance channel,
-with default-deny and conservative joins.
-\item \textbf{Execute.} The gateway re-hashes the \emph{real} arguments and provenance immediately before
-execution; any mismatch aborts. Only then is the tool, MCP call, or sandbox command invoked.
-\item \textbf{Record.} The decision and the resulting effect are appended to the hash-chained audit log and
-emitted as a trace.
-\end{enumerate}
+\subsection{Stage 7 --- Evidence (C12)}
+
+\paragraph{Observability (\texttt{observability/}).}
+\emph{What:} hash-chained audit log, decision traces, provenance graph, approval queue, Postgres audit,
+OTel/Jaeger, dashboard. \emph{Why:} security claims require evidence, and operators need to reconstruct
+\emph{why} a call was allowed or denied. \emph{How:} \texttt{AppendOnlyAuditLog} chains entries --- each
+entry includes the hash of the previous one, so tampering with any record breaks the chain;
+\texttt{PostgresAuditLog} adds a trigger that rejects \texttt{UPDATE}/\texttt{DELETE} (append-only at the
+database level). \texttt{DecisionTrace} records tool, argument hash, provenance hash, and decision;
+\texttt{ProvenanceGraph} links each decision to its provenance paths; \texttt{ApprovalQueue} surfaces
+borderline decisions to a human; OTel/Jaeger traces each call; the Streamlit dashboard renders the log and
+queue.
+
+\subsection{Component-to-invariant map}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+\toprule
+\textbf{C-ID} & \textbf{Stage} & \textbf{Primary invariant(s) enforced} \\
+\midrule
+C1 & 1 & Conservative join; single provenance definition \\
+C2 & 3,5 & Single door; out-of-band provenance \\
+C3 & 3,5 & No substitution (freeze + re-hash) \\
+C4 & 4 & Default-deny; deterministic decision \\
+C5 & 4 & Ceiling (policy cannot widen) \\
+C6 & 2 & Conservative join under compaction \\
+C7 & 2 & Capability attenuation (child $\le$ parent) \\
+C8 & 6 & Single door for third-party servers \\
+C9 & 6 & Isolation + provenance-aware execution \\
+C10 & 4 & Advisory signal (never the final gate) \\
+C11 & --- & Adversarial validation loop \\
+C12 & 7 & Tamper-evident evidence \\
+C13/C14 & --- & Reproducibility and deployment \\
+\bottomrule
+\end{tabularx}
+\caption{Each component maps to a stage and the invariants it enforces.}
+\end{table}
 
 % ===========================================================================
 \section{Adversarial Security Audit}
