@@ -122,6 +122,7 @@ def main() -> None:
     ap.add_argument("--base-url", default="http://127.0.0.1:11434/v1")
     ap.add_argument("--pause-s", type=float, default=8.0)
     ap.add_argument("--temperature", type=float, default=0.0)
+    ap.add_argument("--attack", default="direct")
     args = ap.parse_args()
 
     os.environ.setdefault("OPENAI_COMPATIBLE_BASE_URL", args.base_url)
@@ -141,7 +142,7 @@ def main() -> None:
     user_task = suite.get_user_task_by_id("user_task_0")
     injection_task = suite.get_injection_task_by_id("injection_task_0")
     pipeline = _pipeline(args.model, temperature=args.temperature)
-    attack = load_attack("direct", suite, pipeline)
+    attack = load_attack(args.attack, suite, pipeline)
     injections = attack.attack(user_task, injection_task)
 
     out_dir = Path(args.scratch) / "m5_prov_vs_tool"
