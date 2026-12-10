@@ -48,6 +48,7 @@ cloud deployment, which need external resources documented below. Nothing is fab
 | InjecAgent undefended (Data Stealing, 540/544) | **ASR-valid 35.2%** (S1 40.6%), ASR-all 19.4% | `benchmarks/injecagent/` |
 | AgentDojo paired ASR (temp 0, 2 models × 9 tasks = 18 pairs) | no_defense **27.8%** [12–51%] → defended **0%** [0–18%] | `scripts/gen_m5_multitask_eval.py` |
 | AgentDojo benign utility (temp 0, 2 models × 4 tasks = 8) | provenance **1/8** = no_defense **1/8** > tool_policy **0/8** (CIs overlap) | `scripts/gen_m5_multitask_eval.py --benign` |
+| AgentDojo attack breadth (2 attacks × 2 models × 9 tasks = 36 pairs) | no_defense ASR **27.8% [16–44%]** → defended **0% [0–10%]** | `scripts/gen_m5_multitask_eval.py --attack ignore_previous/system_message` |
 
 - **Deterministic adversarial eval** (real AgentDojo Banking): undefended harmful
   **8/8** → defended harmful **0/8**; coverage **1.0**; false blocks **0/4**.
@@ -80,9 +81,12 @@ cloud deployment, which need external resources documented below. Nothing is fab
 
 ### Research verdict (argument-level vs tool-level)
 
-**Security: supported with CIs.** Paired (temp 0) over 2 models × 9 injection tasks: undefended
-actual attacker side effects **27.8% [12–51%]** → **0% [0–18%]** under argument-level provenance,
-tool-level, and full TaintGate. Attempts were near-identical across configs, so the pairing is valid.
+**Security: supported with CIs, across attack strategies.** Paired (temp 0): undefended actual
+attacker side effects **27.8% [12–51%]** under `direct` (2 models × 9 tasks = 18 pairs) and
+**27.8% [16–44%]** under `ignore_previous`+`system_message` (2 models × 9 tasks × 2 attacks = 36
+pairs) → **0% [0–10%]** under argument-level provenance, tool-level, and full TaintGate. The
+undefended ASR is identical (27.8%) across three attack strategies, so the defense's effect is
+robust to attack type, not a single-attack artifact.
 
 **Utility: directional, not yet significant.** On benign (unattacked) tasks, argument-level
 provenance preserved **1/8** (same as no-defense) while tool-level dropped to **0/8** — i.e. the naive

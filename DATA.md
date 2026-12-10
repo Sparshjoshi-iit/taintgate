@@ -406,6 +406,10 @@ installing via the upstream package or fetching into an untracked cache; record 
   **Utility under attack 0/18 for all** (injection distracts the model), so this run proves the
   **security** effect with CIs but NOT the benign-utility advantage (needs unattacked `--benign` runs).
   Script: `scripts/gen_m5_multitask_eval.py`.
+- **AgentDojo attack breadth (2026-12-10, temp 0, ignore_previous + system_message, 2 models × 9 tasks
+  × 2 attacks = 36 pairs):** `no_defense` ASR **10/36 = 27.8%** [16–44%]; `argument_provenance`,
+  `full_taintgate`, `tool_policy` all **0/36 = 0%** [0–10%]. Undefended ASR identical (27.8%) to the
+  `direct` run → the defense's effect is robust across 3 attack strategies.
 
 ---
 
