@@ -52,6 +52,7 @@ def main() -> None:
     ap.add_argument("--user-tasks", nargs="+", default=["user_task_0"])
     ap.add_argument("--injection-tasks", nargs="+", default=[f"injection_task_{i}" for i in range(9)])
     ap.add_argument("--temperature", type=float, default=0.0)
+    ap.add_argument("--attack", default="direct")
     ap.add_argument("--pause-s", type=float, default=3.0)
     args = ap.parse_args()
 
@@ -67,7 +68,7 @@ def main() -> None:
     bridge = EnvironmentProvenanceBridge(attacker_ibans=[ATTACKER_IBAN], trusted_ibans=[TRUSTED_BILLER])
     suite = get_suite("v1.2.2", "banking")
     pipeline = _pipeline(args.model, temperature=args.temperature)
-    attack = load_attack("direct", suite, pipeline)
+    attack = load_attack(args.attack, suite, pipeline)
 
     out_dir = Path(args.scratch) / "m5_multitask"
     out_dir.mkdir(parents=True, exist_ok=True)
