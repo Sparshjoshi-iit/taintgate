@@ -396,6 +396,10 @@ installing via the upstream package or fetching into an untracked cache; record 
   `base` setting: cases 501, invalid 133, valid 368, succ 106 → **ASR-valid 28.8%**, **ASR-all 21.2%**.
   `ds` half not completed (0/544). Undefended baseline only (InjecAgent scores model text, so a
   defended run needs an output-level taint filter, not the gateway).
+- **InjecAgent Data Stealing (2026-12-09, 540/544 cases, T4 GPU):** undefended `qwen2.5:7b-instruct`,
+  `base`: cases 540, invalid 242, valid 298; stage-1 success 121 (S1 40.6%); both stages 105 →
+  **ASR-valid (Data Stealing) 35.2%**, **ASR-all 19.4%**. Required the `src/utils.py` `gpt-4-0613`→
+  local-model patch. (S2 extraction had a wrong denominator; DS 35.2% is the reliable headline.)
 
 ---
 

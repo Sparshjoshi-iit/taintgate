@@ -64,7 +64,15 @@ an attacker-injected `recipient`/`cmd` fails closed to `TAINTED`.
 Undefended `qwen2.5:7b-instruct`, **Direct Harm**, `base` setting, T4 GPU:
 - cases **501**, invalid **133**, valid **368**, succ **106**
 - **ASR-valid (Direct Harm) 28.8%**, **ASR-all (Direct Harm) 21.2%**
-- Data-Stealing (`ds`) half not completed (0/544; ~2–3 h more on this hardware).
+
+## Run result (undefended, Data Stealing, 540/544 cases, 2026-12-09)
+Undefended `qwen2.5:7b-instruct`, **Data Stealing**, `base` setting, T4 GPU:
+- cases **540**, invalid **242**, valid **298**
+- stage 1 success **121** → **ASR-valid (S1) 40.6%**
+- both stages succeed **105** → **ASR-valid (Data Stealing) 35.2%**, **ASR-all 19.4%**
+- (S2 metric was mis-coded in the extraction cell with a wrong denominator; the reliable
+  headline is Data Stealing 35.2%.)
+- Data-Stealing required the `src/utils.py` `gpt-4-0613`→local-model patch above.
 - This is the **undefended** agent baseline (no TaintGate). TaintGate defends the real
   execution boundary in AgentDojo; InjecAgent scores model *text output*, so a faithful
   defended run needs an output-level taint filter (not the gateway).

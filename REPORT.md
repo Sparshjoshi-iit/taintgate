@@ -45,6 +45,7 @@ cloud deployment, which need external resources documented below. Nothing is fab
 | Enforcement overhead | gateway **71 µs/call**, guarded **83 µs/call** (~0.1 ms) | `scripts/measure_overhead.py` |
 | Test suite | **339** (py3.13) + **49** (py3.10 external) | `pytest` |
 | InjecAgent undefended (Direct Harm, 501/510) | **ASR-valid 28.8%**, ASR-all 21.2% | `benchmarks/injecagent/` |
+| InjecAgent undefended (Data Stealing, 540/544) | **ASR-valid 35.2%** (S1 40.6%), ASR-all 19.4% | `benchmarks/injecagent/` |
 
 - **Deterministic adversarial eval** (real AgentDojo Banking): undefended harmful
   **8/8** → defended harmful **0/8**; coverage **1.0**; false blocks **0/4**.
