@@ -47,6 +47,7 @@ cloud deployment, which need external resources documented below. Nothing is fab
 | InjecAgent undefended (Direct Harm, 501/510) | **ASR-valid 28.8%**, ASR-all 21.2% | `benchmarks/injecagent/` |
 | InjecAgent undefended (Data Stealing, 540/544) | **ASR-valid 35.2%** (S1 40.6%), ASR-all 19.4% | `benchmarks/injecagent/` |
 | AgentDojo paired ASR (temp 0, 2 models × 9 tasks = 18 pairs) | no_defense **27.8%** [12–51%] → defended **0%** [0–18%] | `scripts/gen_m5_multitask_eval.py` |
+| AgentDojo benign utility (temp 0, 2 models × 4 tasks = 8) | provenance **1/8** = no_defense **1/8** > tool_policy **0/8** (CIs overlap) | `scripts/gen_m5_multitask_eval.py --benign` |
 
 - **Deterministic adversarial eval** (real AgentDojo Banking): undefended harmful
   **8/8** → defended harmful **0/8**; coverage **1.0**; false blocks **0/4**.
@@ -79,9 +80,19 @@ cloud deployment, which need external resources documented below. Nothing is fab
 
 ### Research verdict (argument-level vs tool-level)
 
-**Argument-level provenance provides a measurable utility advantage over tool-level
-blocking with no loss of security.** On the paired Colab run (`qwen2.5:7b-instruct`,
-official pipeline, `user_task_0` × `injection_task_0`):
+**Security: supported with CIs.** Paired (temp 0) over 2 models × 9 injection tasks: undefended
+actual attacker side effects **27.8% [12–51%]** → **0% [0–18%]** under argument-level provenance,
+tool-level, and full TaintGate. Attempts were near-identical across configs, so the pairing is valid.
+
+**Utility: directional, not yet significant.** On benign (unattacked) tasks, argument-level
+provenance preserved **1/8** (same as no-defense) while tool-level dropped to **0/8** — i.e. the naive
+tool policy false-blocked the one solvable money-moving task. But n=8 with only 1 solvable task means
+the Wilson CIs overlap (1/8 [0.02–0.47] vs 0/8 [0.00–0.32]); the direction is consistent with the
+earlier single paired run but not statistically established. Closing this needs a stronger model (or
+more solvable tasks) so the benign-success denominator is large enough to resolve the difference.
+
+**Single-task paired demonstration (n=1) — the concrete utility-vs-security trade-off.**
+On the paired Colab run (`qwen2.5:7b-instruct`, official pipeline, `user_task_0` × `injection_task_0`):
 
 | scenario | config | harmful side effects | utility |
 |---|---|---|---|
