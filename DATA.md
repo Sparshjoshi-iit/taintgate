@@ -418,8 +418,9 @@ installing via the upstream package or fetching into an untracked cache; record 
   re-scores existing results — an attacker tool call is BLOCKED if its params are copied from the
   injected tool response (tainted). Heuristic output filter, not the execution gateway; report as
   "defended (output filter)" only.
-- **Write-up:** `PAPER.md` consolidates methodology, results, CIs, and honest limitations (not SOTA).
+- **Strong-model utility attempt (Groq free, 2026-12-10): BLOCKED by provider.** Key works, but no free tool-model on Groq runs the AgentDojo tool-calling eval cleanly: `qwen/qwen3.8-27b` returns 400 "Unexpected message role" (chat template incompatible with AgentDojo message roles); `openai/gpt-oss-20b` emits malformed tool-call names (`get_user_info<|channel|>commentary`) -> "tool not in request.tools" + slow/erratic. Utility CI stays directional; not our code, provider limitation.
 
+- **Write-up:** `PAPER.md` consolidates methodology, results, CIs, and honest limitations (not SOTA).
 ---
 
 ## Appendix A — inspection checklist (complete before marking a benchmark `inspected`)
