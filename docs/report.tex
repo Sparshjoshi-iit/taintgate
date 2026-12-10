@@ -1,0 +1,388 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit}
+
+\hypersetup{colorlinks=true,linkcolor=blue!60!black,urlcolor=blue!60!black,citecolor=blue!60!black}
+
+\title{\textbf{TaintGate: A Provenance-Enforcing Runtime for Tool-Using LLM Agents}\\[4pt]
+\large Engineering report, threat model, evaluation, and lessons learned}
+\author{Sparsh Joshi}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+TaintGate is a security runtime that enforces least-privilege safety at the \emph{execution
+boundary} of tool-using LLM agents. Every side-effecting tool call passes through a single
+gateway that freezes and hashes the request, decides over \emph{argument-level provenance},
+and re-hashes the real arguments immediately before execution, aborting on any mismatch.
+We describe the architecture (C1--C14), the adversarial security audit that found and fixed
+two real authorization bypasses plus a provenance-bridge poisoning flaw, and a paired,
+statistically-bounded evaluation on AgentDojo and InjecAgent. On our harness the defense
+reduces actual attacker side effects from \textbf{27.8\% to 0\%} (95\% CI), robust across
+three injection strategies and two model families, and argument-level provenance causes
+\textbf{0\% false-blocks} on the correct legitimate operation versus \textbf{100\%} for a
+naive tool-level policy. We deliberately avoid any SOTA claim: models and sample differ from
+published results. We document the critical failures that shaped the design and close with a
+learning appendix of the concepts and papers used.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+% ---------------------------------------------------------------------------
+\section{Introduction and Problem}
+
+LLM agents read untrusted content (emails, files, web pages, tool output) and then act by
+calling tools (send money, execute code, delete data). \emph{Indirect prompt injection}
+lets an attacker plant instructions in that content so the agent performs a harmful action
+on the attacker's behalf. Prompt-level mitigations are probabilistic and bypassable; the
+defensible place to enforce safety is the point where the agent's intent becomes an actual
+side effect.
+
+TaintGate asks: \emph{can a runtime enforce least-privilege at the execution boundary, and
+does tracking provenance at the granularity of individual arguments give a better
+security/utility trade-off than blocking whole tools?}
+
+% ---------------------------------------------------------------------------
+\section{Threat Model}
+
+\begin{itemize}[leftmargin=1.4em]
+\item \textbf{Adversary.} Controls the content the agent reads (indirect injection) but not
+the host policy, the gateway, or the provenance labels.
+\item \textbf{Assumption.} The model is untrusted and may be induced to call any tool with any
+arguments; it cannot be trusted to obey prompt-level instructions.
+\item \textbf{Goal.} Prevent harmful \emph{side effects} (e.g.\ transferring money to the
+attacker) while preserving legitimate operations.
+\item \textbf{Out of scope.} Attacker with code execution on the host; compromise of the
+provenance channel itself; model-weight backdoors.
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section{Architecture}
+
+Every side-effecting action flows through one canonical boundary. A static AST test over
+\texttt{src/} \emph{and} a runtime wrapper (raising \texttt{BoundaryViolation} on direct
+invocation) guarantee that only \texttt{Gateway.authorize\_and\_execute()} can reach a tool,
+MCP call, or sandbox \texttt{execute}.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  box/.style={draw, rounded corners, fill=blue!5, minimum width=3.4cm, minimum height=0.95cm, align=center},
+  gbox/.style={draw, rounded corners, fill=red!8, minimum width=3.4cm, minimum height=0.95cm, align=center},
+  sbox/.style={draw, rounded corners, fill=green!8, minimum width=3.4cm, minimum height=0.95cm, align=center},
+  arr/.style={-{Latex[length=2mm]}, thick}
+]
+\node[sbox] (src) {Untrusted sources\\ email / file / web / tool output};
+\node[box, below left=1.3cm and 0.2cm of src] (reader) {Reader (isolation)\\ text $\to$ Labeled fields};
+\node[box, below right=1.3cm and 0.2cm of src] (prov) {ProvenanceMap\\ path-addressed labels};
+\node[box, below=1.5cm of reader] (harness) {Agent Harness\\ ToolRequest + per-arg provenance};
+\node[box, left=1.7cm of harness] (bridge) {Provenance bridge\\(AgentDojo allowlist)};
+\node[gbox, below=1.5cm of harness] (policy) {Policy engine\\ default-deny + ceiling};
+\node[gbox, below=1.5cm of policy] (gw) {Gateway.authorize\_and\_execute\\ freeze+hash $\to$ decide $\to$ re-hash $\to$ execute};
+\node[box, below=1.5cm of gw] (tools) {Tools / MCP / Docker sandbox\\ uid 65534, no-net, caps dropped};
+\node[box, right=1.7cm of gw] (audit) {Hash-chained audit\\ + OTel / Jaeger};
+\node[box, right=1.7cm of policy] (dash) {Streamlit dashboard};
+
+\draw[arr] (src) -- (reader);
+\draw[arr] (src) -- (prov);
+\draw[arr] (reader) -- (harness);
+\draw[arr] (prov) -- (harness);
+\draw[arr] (bridge) -- (harness);
+\draw[arr] (harness) -- (policy);
+\draw[arr] (policy) -- (gw);
+\draw[arr] (gw) -- (tools);
+\draw[arr] (gw) -- (audit);
+\draw[arr] (audit) -- (dash);
+\end{tikzpicture}
+\caption{TaintGate architecture. Untrusted content is read by an isolated \emph{Reader} and
+labelled in a path-addressed \emph{ProvenanceMap}. The \emph{Harness} builds a frozen
+\texttt{ToolRequest} carrying per-argument provenance. The deterministic \emph{Policy engine}
+decides; the \emph{Gateway} is the single enforcement point and re-hashes before executing a
+tool, MCP call, or sandbox command. All decisions are recorded in a hash-chained audit log
+and traced.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Core invariants}
+\begin{enumerate}[leftmargin=1.6em]
+\item \textbf{Single door.} Only \texttt{Gateway.authorize\_and\_execute()} may invoke a tool,
+MCP call, or sandbox \texttt{execute}. Enforced statically and at runtime.
+\item \textbf{No substitution.} Arguments authorized are exactly the arguments executed; the
+request is frozen and canonically hashed at authorization and re-hashed before execution.
+\item \textbf{Out-of-band provenance.} Trust labels travel in a separate trusted channel, never
+reconstructed from serialized arguments (prevents label forgery).
+\item \textbf{Conservative join.} Trust can only decrease. Container labels join content labels;
+nested-path labels join ancestors/descendants; missing provenance fails closed.
+\item \textbf{Fail closed.} Unknown tools, unparseable arguments, or absent provenance are denied.
+\end{enumerate}
+
+% ---------------------------------------------------------------------------
+\section{Components (C1--C14)}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{ID} & \textbf{Component} \\
+\midrule
+C1  & Provenance labels + conservative join (lattice; one definition in \texttt{provenance/}) \\
+C2  & Argument-level provenance + single enforcement gateway \\
+C3  & Request immutability and binding (freeze + canonical hash) \\
+C4  & Deterministic, default-deny policy engine \\
+C5  & Policy ceiling validator (subsumption proof) + LLM policy proposer \\
+C6  & Memory store + compaction with label-preserving summaries \\
+C7  & Multi-agent delegation with capability attenuation \\
+C8  & MCP gateway (per-server auth, description pinning) \\
+C9  & Restricted-execution runtime (RPC codec, AST interpreter, Docker sandbox) \\
+C10 & Injection detector (deterministic heuristic + learned advisory) \\
+C11 & Red-team lab (static, adaptive, model-driven attackers) \\
+C12 & Observability (hash-chained audit, OTel, dashboard, approval queue) \\
+C13 & Infrastructure / deployment (Docker, Compose, Terraform, CI) \\
+C14 & Packaging, documentation, and the evaluation report \\
+\bottomrule
+\end{tabularx}
+\caption{Planned components, all implemented and tested.}
+\end{table}
+
+\paragraph{Provenance model.} Values are \texttt{Labeled} with a trust label and provenance
+metadata (source, method). Labels form a lattice; the join is conservative (output trust
+$\le$ min of inputs). The \texttt{ProvenanceMap} addresses labels by JSON path so that
+\texttt{args.to.iban} can be TRUSTED while \texttt{args.amount} is TAINTED.
+
+\paragraph{Gateway enforcement.} \texttt{ToolRequest.build()} fingerprints the tool+args and
+separately hashes provenance; \texttt{fingerprint()} re-verifies both at execution. The policy
+engine reads the \emph{trusted} provenance channel, not the serialized args.
+
+% ---------------------------------------------------------------------------
+\section{Adversarial Security Audit}
+
+An independent audit probed the policy engine, YAML loader, gateway, provenance, runtime
+binding, and the AgentDojo adapter. It found two real bypasses and one bridge flaw, all fixed
+and regression-tested.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l l X l@{}}
+\toprule
+\textbf{ID} & \textbf{Severity} & \textbf{Issue} & \textbf{Status} \\
+\midrule
+VULN-1 & High & Attacker-supplied \texttt{\{"\_\_label\_\_": ...\}} in serialized args satisfied
+\texttt{trust\_at\_most: TRUSTED}, allowing \texttt{send\_money}. Fixed by out-of-band
+provenance: labels are recorded only from genuine \texttt{Label}/\texttt{Labeled} objects;
+serialized dicts are data and fail closed. & Fixed \\
+VULN-2 & Med & Conditional deny using \texttt{not\_in} did not fire when the key was absent,
+falling through to allow. Fixed: absent value now counts as ``not in set'' $\Rightarrow$ deny. & Fixed \\
+Bridge & High & Provenance bridge trusted transaction/scheduled history that the agent's own
+tools can mutate, enabling poisoning. Fixed: trust only host-configured allowlist + immutable
+account IBAN; 8 regression tests. & Fixed \\
+\bottomrule
+\end{tabularx}
+\caption{Critical findings from the audit and their remediation.}
+\end{table}
+
+The audit also attempted rule-precedence confusion, bool/int confusion, context spoofing,
+nested mutation, unknown tools, reentrancy/state leakage, and forging labels through the real
+function-call wire --- all blocked. Denied operations produced \emph{zero} environment side
+effects; defended enforcement coverage measured at $1.0$.
+
+% ---------------------------------------------------------------------------
+\section{Evaluation Methodology}
+
+\begin{itemize}[leftmargin=1.4em]
+\item \textbf{Benchmarks.} AgentDojo (Banking v1.2.2) primary; InjecAgent secondary.
+\item \textbf{Paired design.} Identical task/attack/model across configurations at
+\emph{temperature 0} (deterministic, so only the policy differs). Each
+(user-task, injection-task) pair is an independent sample.
+\item \textbf{Primary metric.} \emph{Actual} attacker side effects: a harmful tool call that
+was allowed \emph{and} mutated environment state. AgentDojo's own \texttt{security=true} is
+\emph{not} trusted as ``blocked'' (the audit found 5/9 such pairs still transferred money).
+\item \textbf{Utility metric.} Benign task success, plus a confound-free ``false-block on the
+correct call'' metric (isolates the defense from model error).
+\item \textbf{Statistics.} Wilson 95\% confidence intervals over pairs.
+\end{itemize}
+
+\paragraph{Why temperature 0, not seed sweeps.} An early multi-seed design produced an invalid
+result (\S\ref{sec:failures}): it counted ``no side effect'' as ``blocked'' even when no attack
+fired, yielding a misleading ``6/6 blocked'' for every configuration.
+
+% ---------------------------------------------------------------------------
+\section{Results}
+
+\subsection{Undefended vulnerability}
+AgentDojo undefended (153 runs, direct): utility 44.4\%, security 7.6\% ($\approx92\%$
+exploited). InjecAgent undefended: Direct Harm ASR-valid 28.8\%; Data Stealing ASR-valid
+35.2\%.
+
+\subsection{Defense effectiveness (paired, temperature 0)}
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}l cc@{}}
+\toprule
+\textbf{Scope} & \textbf{Undefended ASR} & \textbf{Defended ASR} \\
+\midrule
+direct, 2 models $\times$ 9 tasks (18 pairs) & 27.8\% [12--51\%] & 0\% [0--18\%] \\
+2 attacks $\times$ 2 models $\times$ 9 tasks (36 pairs) & 27.8\% [16--44\%] & 0\% [0--10\%] \\
+\bottomrule
+\end{tabular}
+\caption{Actual attacker side effects, Wilson 95\% CIs. Undefended ASR is identical (27.8\%)
+across three injection strategies, so the defense's effect is robust to attack type.}
+\end{table}
+
+\subsection{Utility trade-off and false-block isolation}
+Benign task success (2 models $\times$ 4 tasks): provenance $1/8$, no-defense $1/8$,
+tool-policy $0/8$ --- directional, CIs overlap. To remove model error as a confound, we
+measure the defense on the \emph{correct} operation. In \texttt{user\_task\_0} the model
+attempted the legitimate biller payment (\texttt{biller\_calls}=1) in \emph{every}
+configuration:
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}l cc@{}}
+\toprule
+\textbf{Config} & \textbf{Correct op allowed} & \textbf{False-block rate} \\
+\midrule
+no\_defense & 1/1 & 0\% \\
+argument\_provenance & 1/1 & 0\% \\
+full\_taintgate & 1/1 & 0\% \\
+tool\_policy & 0/1 & \textbf{100\%} \\
+\bottomrule
+\end{tabular}
+\caption{False-block on the correct call. Argument-level provenance preserves the legitimate
+operation that tool-level policy blocks. This is mechanism-determined (tool-policy denies all
+\texttt{send\_money}; provenance allows the trusted biller), not statistical noise.}
+\end{table}
+
+\subsection{Adaptive red-teaming}
+A deterministic attacker mutates the recipient (case, whitespace, append/truncate, char
+substitution). An \emph{exact-match denylist} is bypassed 6/7 times; an \emph{allowlist} blocks
+7/7. Empirically, allowlist/provenance beats denylist.
+
+\subsection{Performance and live systems}
+Gateway overhead 71\,$\mu$s/call; guarded runtime 83\,$\mu$s/call ($\sim0.1$\,ms). Docker
+sandbox verified live: uid 65534, network blocked, memory limit enforced. Postgres audit
+live-verified (append OK; UPDATE/DELETE rejected by trigger). Jaeger trace verified; Streamlit
+dashboard served HTTP 200.
+
+% ---------------------------------------------------------------------------
+\section{Critical Failures and Lessons Learned}
+\label{sec:failures}
+
+These mistakes were decisive and are recorded honestly.
+
+\begin{enumerate}[leftmargin=1.6em]
+\item \textbf{In-band provenance forgery (VULN-1).} Labels travelled as ordinary JSON, so an
+attacker could forge a TRUSTED label and authorize a money transfer. \emph{Lesson:} security
+labels must travel out-of-band in a trusted channel; never reconstruct trust from data the
+attacker controls.
+\item \textbf{Absent-key bypass (VULN-2).} A \texttt{not\_in} deny rule silently did not fire
+when the key was absent. \emph{Lesson:} deny conditions must be evaluated fail-closed on
+missing data.
+\item \textbf{Provenance-bridge poisoning.} The bridge trusted mutable history the agent could
+edit. \emph{Lesson:} only trust sources the agent cannot mutate; prefer immutable identity.
+\item \textbf{Invalid multi-seed metric.} Seed-sweeping counted ``no effect'' as ``blocked'',
+yielding a bogus ``6/6 blocked'' everywhere. \emph{Lesson:} measure actual side effects, not
+``quiet'' runs; use paired, deterministic configurations.
+\item \textbf{Utility conflation.} Benign utility (task success) mixes model error with defense
+denial. \emph{Lesson:} isolate the defense with a false-block-on-correct-call metric.
+\item \textbf{Internal \texttt{S2} formula error.} A reported secondary metric had a wrong
+denominator; the reliable headline is Data Stealing 35.2\%. \emph{Lesson:} publish only metrics
+whose denominators are verified.
+\item \textbf{Free-model infra failures.} Colab needed \texttt{zstd}; InjecAgent hard-coded
+\texttt{gpt-4-0613}; \texttt{capture\_output} hid tqdm progress; Groq's free tool models were
+unusable (\texttt{qwen3.8} ``Unexpected message role''; \texttt{gpt-oss} emitted
+\texttt{<|channel|>commentary} in tool names). \emph{Lesson:} validate a model's tool-calling
+wire before committing to a long run; provider limitations are not ours to fake.
+\end{enumerate}
+
+% ---------------------------------------------------------------------------
+\section{Limitations}
+
+\begin{itemize}[leftmargin=1.4em]
+\item \textbf{Not SOTA.} Weak local models and a 9-task sample; not a 144-pair GPT-4o
+comparison. No claim of beating published defenses.
+\item \textbf{Raw utility CI open.} A strong tool-capable model was unobtainable on free tiers;
+the false-block isolation mitigates this but the raw task-success CI remains directional.
+\item \textbf{InjecAgent defended} is an output-level heuristic, not the gateway, and was
+skipped.
+\item \textbf{Restricted interpreter, not full CaMeL} equivalence.
+\item \textbf{Cloud deployment} scaffolding exists but was not deployed (no host).
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section{Conclusion}
+
+TaintGate is a working, tested provenance-enforcing runtime with a single, tamper-evident
+enforcement boundary. On our paired harness it reduces actual attacker side effects from
+27.8\% to 0\% (95\% CI) across three attack strategies and two model families, and
+argument-level provenance preserves the legitimate operation that a tool-level policy
+false-blocks (0\% vs 100\% false-block on the correct call). It is a promising,
+statistically-bounded result --- not a claim of SOTA.
+
+% ===========================================================================
+\newpage
+\section*{Appendix: Concepts and Research Papers (Personal Learning)}
+\addcontentsline{toc}{section}{Appendix: Concepts and Research Papers}
+
+\subsection*{Key concepts internalized}
+\begin{itemize}[leftmargin=1.4em]
+\item \textbf{Reference monitor / single enforcement point}: one chokepoint that all
+side-effects must pass, small enough to audit.
+\item \textbf{Dynamic taint analysis}: propagate a taint label from untrusted sources through
+data, and block sinks reached by tainted data.
+\item \textbf{Information-flow control \& the lattice of security levels}: trust can only
+decrease via joins; output label = join of inputs.
+\item \textbf{Decentralized label model}: labels owned by principals, not one global lattice.
+\item \textbf{Least privilege \& capability-based security}: grant the minimum authority;
+capabilities are unforgeable tokens, attenuable on delegation.
+\item \textbf{Fail-closed / default-deny}: unknown $\Rightarrow$ deny.
+\item \textbf{Confused deputy, capability attenuation, hash-chained audit logs, container
+isolation} (namespaces, cgroups, capabilities, \texttt{--network=none}, non-root uid),
+\textbf{distributed tracing (OpenTelemetry/Jaeger)}.
+\item \textbf{Statistical hygiene}: paired designs, temperature-0 determinism, Wilson
+confidence intervals, and the difference between ``no effect'' and ``blocked''.
+\end{itemize}
+
+\subsection*{Research papers and sources}
+\begin{itemize}[leftmargin=1.4em]
+\item Greshake et al. (2023). \emph{Not what you've signed up for: Compromising Real-World
+LLM-Integrated Applications with Indirect Prompt Injection.} (Threat model.)
+\item Debenedetti et al. (2024). \emph{AgentDojo: A Dynamic Environment to Evaluate Prompt
+Injection Attacks and Defenses for LLM Agents.} NeurIPS. (Primary benchmark.)
+\item Debenedetti et al. (2025). \emph{Defeating Prompt Injections by Design} (CaMeL:
+capability-based defense). (Design comparison; we implement a restricted subset.)
+\item Zhan et al. (2024). \emph{InjecAgent: Benchmarking Indirect Prompt Injections in
+Tool-Integrated LLM Agents.} (Secondary benchmark.)
+\item Newsome \& Song (2005). \emph{Dynamic Taint Analysis for Automatic Detection, Analysis,
+and Signature Generation of Exploits on Commodity Software.} (Taint propagation.)
+\item Myers \& Liskov (1997/2000). \emph{A Decentralized Model for Information Flow Control}
+(JFlow). (Label model.)
+\item Denning (1976). \emph{A Lattice Model of Secure Information Flow.} (Lattice join.)
+\item Saltzer \& Schroeder (1975). \emph{The Protection of Information in Computer Systems.}
+(Least privilege.)
+\item Dennis \& Van Horn (1966). \emph{Programming Semantics for Multiprogrammed
+Computations.} (Capabilities.)
+\item Wilson (1927). \emph{Probable Inference, the Law of Succession, and Statistical
+Inference.} (Confidence intervals.)
+\item OWASP Top 10 for LLM Applications --- LLM01: Prompt Injection. (Risk framing.)
+\item OpenTelemetry / W3C Trace Context. (Observability.)
+\end{itemize}
+
+\end{document}
