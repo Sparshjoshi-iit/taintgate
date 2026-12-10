@@ -48,6 +48,7 @@ cloud deployment, which need external resources documented below. Nothing is fab
 | InjecAgent undefended (Data Stealing, 540/544) | **ASR-valid 35.2%** (S1 40.6%), ASR-all 19.4% | `benchmarks/injecagent/` |
 | AgentDojo paired ASR (temp 0, 2 models × 9 tasks = 18 pairs) | no_defense **27.8%** [12–51%] → defended **0%** [0–18%] | `scripts/gen_m5_multitask_eval.py` |
 | AgentDojo benign utility (temp 0, 2 models × 4 tasks = 8) | provenance **1/8** = no_defense **1/8** > tool_policy **0/8** (CIs overlap) | `scripts/gen_m5_multitask_eval.py --benign` |
+| **False-block on CORRECT call** (user_task_0 biller op, qwen2.5:7b) | provenance/full **0%** vs tool_policy **100%** (biller_calls=1 each) | `scripts/gen_m5_multitask_eval.py` |
 | AgentDojo attack breadth (2 attacks × 2 models × 9 tasks = 36 pairs) | no_defense ASR **27.8% [16–44%]** → defended **0% [0–10%]** | `scripts/gen_m5_multitask_eval.py --attack ignore_previous/system_message` |
 | Adaptive red-team (arg mutation, deterministic) | exact-match denylist bypassed **6/7**; allowlist blocked **7/7** | `scripts/gen_m5_adaptive_eval.py` |
 

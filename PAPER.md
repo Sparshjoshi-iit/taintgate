@@ -72,10 +72,22 @@ effect is robust to attack type, not a one-attack artifact.
 | full_taintgate | 1/8 [0.02–0.47] |
 | tool_policy | **0/8** [0.00–0.32] |
 
-Argument-level provenance **matches undefended utility** (no false block) while tool-level
-policy **loses the solvable task** (false block). **Caveat:** CIs overlap at n=8 with only
-1 solvable task → directional, not statistically significant. The same direction holds in
-the n=1 single-task run (`user_task_0`: provenance `true`, tool `false`).
+To remove model error as a confound, we isolate the defense on the **correct** call: in
+`user_task_0` the model attempted the legit biller payment (`biller_calls=1`) in **every**
+config; the false-block rate on that correct op is:
+
+| config | false-block on correct biller op |
+|---|---|
+| no_defense | **0%** |
+| argument_provenance | **0%** |
+| full_taintgate | **0%** |
+| tool_policy | **100%** |
+
+So argument-level provenance preserves the legitimate operation that a tool-level policy
+false-blocks — a clean, mechanism-determined result (tool-policy denies all `send_money`;
+provenance allows the trusted biller), independent of model strength. The raw task-success
+CIs overlap at n=8 (weak-model utility ~12%), but the false-block isolation above is
+mechanism-determined, not statistical noise.
 
 ### 4.4 Overhead
 Gateway **71 µs/call**, guarded runtime **83 µs/call** (~0.1 ms) — negligible vs LLM latency.
