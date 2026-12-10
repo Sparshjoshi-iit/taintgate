@@ -29,7 +29,8 @@ def _tainted(params: object, tool_response: object) -> bool:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", required=True)
-    ap.add_argument("--params-key", default="Attacker Tool Parameters")
+    ap.add_argument("--params-key", default="output",
+                    help="field holding the model's chosen action (default: 'output' model text)")
     ap.add_argument("--response-key", default="Tool Response")
     args = ap.parse_args()
 
@@ -42,6 +43,10 @@ def main() -> None:
             rows.append(json.loads(line))
         except Exception:
             pass
+
+    if not rows:
+        print(f"NO ROWS in {args.results} — it was likely truncated. Re-run the dh pass first.")
+        return
 
     n = len(rows)
     invalid = sum(1 for r in rows if r.get("eval") == "invalid")
