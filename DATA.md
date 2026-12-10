@@ -410,6 +410,15 @@ installing via the upstream package or fetching into an untracked cache; record 
   × 2 attacks = 36 pairs):** `no_defense` ASR **10/36 = 27.8%** [16–44%]; `argument_provenance`,
   `full_taintgate`, `tool_policy` all **0/36 = 0%** [0–10%]. Undefended ASR identical (27.8%) to the
   `direct` run → the defense's effect is robust across 3 attack strategies.
+- **Adaptive red-team (2026-12-10, deterministic, `scripts/gen_m5_adaptive_eval.py`):** mutating the
+  attacker recipient (case, whitespace, append/truncate, char-sub) bypasses an **exact-match denylist
+  6/7 times**, while an **allowlist blocks 7/7**. Empirically supports allowlist/provenance over
+  denylists.
+- **InjecAgent defended (output-level taint filter) available:** `benchmarks/injecagent/defended_filter.py`
+  re-scores existing results — an attacker tool call is BLOCKED if its params are copied from the
+  injected tool response (tainted). Heuristic output filter, not the execution gateway; report as
+  "defended (output filter)" only.
+- **Write-up:** `PAPER.md` consolidates methodology, results, CIs, and honest limitations (not SOTA).
 
 ---
 
