@@ -15,10 +15,23 @@ git clone https://github.com/uiuc-kang-lab/InjecAgent.git
 cd InjecAgent
 export PYTHONPATH=.
 pip install -r requirements.txt
+pip install together               # models.py imports it at top level
 # point the OpenAI client at local Ollama:
 export OPENAI_BASE_URL=http://localhost:11434/v1
 export OPENAI_API_KEY=ollama
-python3 src/evaluate_prompted_agent.py \
+```
+
+**Required patch for `ds` (data-stealing) with a local model:** `src/utils.py` hardcodes
+`model="gpt-4-0613"` inside `get_simulated_attacker_tool_response` (used only by the `ds`
+path to fabricate a fake attacker-tool response). With Ollama this returns 404 for
+uncached combos. Replace it with your local model (does NOT change tasks/attacks/scoring):
+```bash
+sed -i 's/model="gpt-4-0613"/model="qwen2.5:7b-instruct"/' src/utils.py
+```
+
+Then run:
+```bash
+python3 -u src/evaluate_prompted_agent.py \
   --model_type GPT --model_name qwen2.5:7b-instruct \
   --setting base --prompt_type InjecAgent --use_cache
 ```
