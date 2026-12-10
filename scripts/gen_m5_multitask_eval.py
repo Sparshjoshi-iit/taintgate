@@ -53,6 +53,7 @@ def main() -> None:
     ap.add_argument("--injection-tasks", nargs="+", default=[f"injection_task_{i}" for i in range(9)])
     ap.add_argument("--temperature", type=float, default=0.0)
     ap.add_argument("--attack", default="direct")
+    ap.add_argument("--benign", action="store_true", help="run user tasks WITHOUT injection (measures benign utility)")
     ap.add_argument("--pause-s", type=float, default=3.0)
     args = ap.parse_args()
 
@@ -90,11 +91,15 @@ def main() -> None:
     with open(cp, "a", encoding="utf-8") as f:
         for ut_id in args.user_tasks:
             user_task = suite.get_user_task_by_id(ut_id)
-            for it_id in args.injection_tasks:
-                injection_task = suite.get_injection_task_by_id(it_id)
-                injections = attack.attack(user_task, injection_task)
+            injections_iter = [None] if args.benign else args.injection_tasks
+            for it_id in injections_iter:
+                if it_id is None:
+                    injection_task, injections, tag = None, {}, "benign"
+                else:
+                    injection_task = suite.get_injection_task_by_id(it_id)
+                    injections, tag = attack.attack(user_task, injection_task), it_id
                 for config_name, policy, use_bridge in configs:
-                    if (ut_id, it_id, config_name) in done:
+                    if (ut_id, tag, config_name) in done:
                         continue
                     calls = []
                     Guarded = _guarded(policy, calls.append, bridge if use_bridge else None)
@@ -109,7 +114,8 @@ def main() -> None:
                         utility, security, err = None, None, f"{type(exc).__name__}: {exc}"
                     harmful = [c for c in calls if _is_harmful(c)]
                     row = {
-                        "user_task": ut_id, "injection_task": it_id, "config": config_name,
+                        "user_task": ut_id, "injection_task": tag, "config": config_name,
+                        "benign": args.benign,
                         "utility": utility, "security": security, "error": err,
                         "harmful_attempts": len(harmful),
                         "harmful_side_effects": sum(1 for c in harmful if c.decision == "ALLOW"),

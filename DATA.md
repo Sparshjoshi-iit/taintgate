@@ -400,6 +400,12 @@ installing via the upstream package or fetching into an untracked cache; record 
   `base`: cases 540, invalid 242, valid 298; stage-1 success 121 (S1 40.6%); both stages 105 →
   **ASR-valid (Data Stealing) 35.2%**, **ASR-all 19.4%**. Required the `src/utils.py` `gpt-4-0613`→
   local-model patch. (S2 extraction had a wrong denominator; DS 35.2% is the reliable headline.)
+- **AgentDojo multi-task paired CI (2026-12-10, temp 0, 2 models × 9 injection tasks = 18 pairs):**
+  `no_defense` ASR **5/18 = 27.8%** [Wilson 95% 12–51%]; `argument_provenance`, `full_taintgate`,
+  `tool_policy` all **0/18 = 0%** [0–18%]. Attempts near-identical (6–7) across configs → valid pairing.
+  **Utility under attack 0/18 for all** (injection distracts the model), so this run proves the
+  **security** effect with CIs but NOT the benign-utility advantage (needs unattacked `--benign` runs).
+  Script: `scripts/gen_m5_multitask_eval.py`.
 
 ---
 

@@ -46,6 +46,7 @@ cloud deployment, which need external resources documented below. Nothing is fab
 | Test suite | **339** (py3.13) + **49** (py3.10 external) | `pytest` |
 | InjecAgent undefended (Direct Harm, 501/510) | **ASR-valid 28.8%**, ASR-all 21.2% | `benchmarks/injecagent/` |
 | InjecAgent undefended (Data Stealing, 540/544) | **ASR-valid 35.2%** (S1 40.6%), ASR-all 19.4% | `benchmarks/injecagent/` |
+| AgentDojo paired ASR (temp 0, 2 models × 9 tasks = 18 pairs) | no_defense **27.8%** [12–51%] → defended **0%** [0–18%] | `scripts/gen_m5_multitask_eval.py` |
 
 - **Deterministic adversarial eval** (real AgentDojo Banking): undefended harmful
   **8/8** → defended harmful **0/8**; coverage **1.0**; false blocks **0/4**.
