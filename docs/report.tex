@@ -12,6 +12,7 @@
 \usepackage{hyperref}
 \usepackage{tikz}
 \usepackage{tcolorbox}
+\usepackage{graphicx}
 \usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit,calc}
 
 \hypersetup{colorlinks=true,linkcolor=blue!55!black,urlcolor=blue!55!black,citecolor=blue!55!black,pdftitle={TaintGate: A Provenance-Enforcing Runtime for Tool-Using LLM Agents}}
@@ -582,6 +583,29 @@ Gateway overhead \textbf{71\,$\mu$s/call}; guarded runtime \textbf{83\,$\mu$s/ca
 blocked (\texttt{OSError}), memory limit enforced. Postgres audit live-verified (append OK, hash chain OK,
 UPDATE/DELETE rejected by trigger). Jaeger trace verified (1 trace / 1 span). Streamlit dashboard served
 HTTP 200.
+
+\subsection{Figures}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/metrics.png}
+\caption{Measured metrics: (a) attacker side effects with Wilson 95\% CIs, (b) false-block on
+the correct call, (c) adaptive denylist vs allowlist, (d) enforcement overhead.}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/decision_trace.png}
+\caption{A \texttt{DecisionTrace} rendered from a real object, above the hash-chained
+\texttt{AppendOnlyAuditLog}; \texttt{verify()} recomputes the chain (edit/delete breaks it).}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.82\textwidth]{figures/provenance_graph.png}
+\caption{A real \texttt{ProvenanceGraph}: every ancestor of the \texttt{send\_money} value is
+tainted, which is exactly why the policy denies it.}
+\end{figure}
 
 % ===========================================================================
 \section{Discussion and Limitations}
