@@ -345,3 +345,12 @@ Regenerate figures: `python scripts/gen_report_figures.py`.
 - **Grafana** — a Grafana process is up on **:3000**, but it is **not wired to TaintGate
   metrics** (no datasource/dashboard provisioned), so a screenshot would not show our data.
   Wiring it (Prometheus exporter + dashboard JSON) is the remaining observability step.
+
+**Captured images (honest caveats).** `docs/figures/streamlit_dashboard.png` and
+`docs/figures/grafana.png` were captured with headless Edge. Streamlit is a client-side app,
+so the headless frame may show the initial render rather than the populated table — open
+**http://127.0.0.1:8501** in a real browser for the live view. The Grafana capture is Grafana's
+own UI (login/welcome), **not** TaintGate data, because no datasource is wired. Jaeger could
+not be captured because Docker (and therefore Jaeger) is not running. The figures in
+`docs/figures/` that *are* TaintGate data are `decision_trace.png`, `provenance_graph.png`,
+and `metrics*.png` (all generated from real objects/measurements).
